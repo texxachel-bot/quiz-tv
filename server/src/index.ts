@@ -3,7 +3,8 @@ import cors from 'cors';
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import { randomInt } from 'node:crypto';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 type Player = { id: string; nickname: string; score: number };
 type GameQuestion = { category: number; question: number; text: string; answer: string; value: number; firstBuzz: string | null; submittedAnswer: string | null; attempted: string[]; endsAt: number };
@@ -15,7 +16,7 @@ app.get('/health', (_req, res) => res.json({ ok: true, service: 'quiz-tv-server'
 
 // In production the same Node.js service serves the built React app.
 // This keeps the website and Socket.IO on one origin (no extra client URL config).
-const clientDist = resolve(process.cwd(), '../client/dist');
+const clientDist = resolve(dirname(fileURLToPath(import.meta.url)), '../client-dist');
 app.use(express.static(clientDist));
 app.get('*', (_req, res) => {
   res.sendFile(resolve(clientDist, 'index.html'), (error) => {
