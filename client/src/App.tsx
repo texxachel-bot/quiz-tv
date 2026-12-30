@@ -155,12 +155,12 @@ export default function App() {
   };
   const playMusicTrack = () => {
     const track=musicTracks[activeTrackIndex]; if (!track || !socket?.connected) return;
+    const audio=audioRef.current; if (!audio) return;
+    if (playTimerRef.current) window.clearTimeout(playTimerRef.current);
+    audio.pause(); audio.src=track.url; audio.currentTime=0;
+    audio.play().then(()=>{playTimerRef.current=window.setTimeout(()=>audio.pause(),8000);}).catch(()=>setError('Браузер не разрешил воспроизведение. Нажми кнопку ещё раз.'));
     socket.emit('music:play',{index:activeTrackIndex,title:track.title,artist:track.artist,category:musicCategory},(r:Ack)=>{
-      if (!r.ok) {setError(r.error||'Не удалось начать фрагмент');return;}
-      const audio=audioRef.current; if (!audio) return;
-      if (playTimerRef.current) window.clearTimeout(playTimerRef.current);
-      audio.pause(); audio.src=track.url; audio.currentTime=0;
-      audio.play().then(()=>{playTimerRef.current=window.setTimeout(()=>audio.pause(),8000);}).catch(()=>setError('Браузер не разрешил воспроизведение. Нажми кнопку ещё раз.'));
+      if (!r.ok) {audio.pause();setError(r.error||'Не удалось начать фрагмент');}
     });
   };
   const nextMusicTrack = () => {
