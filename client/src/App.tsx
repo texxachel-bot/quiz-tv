@@ -135,9 +135,16 @@ const MUSIC_LIBRARY: Record<string, MusicTrack[]> = {
     {title:'Carol of the Bells',artist:'Николай Леонтович',slug:'carol-of-the-bells'},
     {title:'God Rest Ye Merry, Gentlemen',artist:'Английская народная песня',slug:'god-rest-ye-merry-gentlemen'},
   ],
+  'Русские хиты — тест': [
+    {title:'Beat Boom',artist:'Мумий Тролль',slug:'ru-beat-boom'},
+    {title:'А ты не лётчик',artist:'Олег Газманов',slug:'ru-a-ty-ne-letchik'},
+    {title:'20 лет спустя',artist:'Юрий Антонов',slug:'ru-20-let-spustya'},
+    {title:'Али-Баба',artist:'Самоцветы',slug:'ru-ali-baba'},
+    {title:'5 минут',artist:'Людмила Гурченко',slug:'ru-5-minut'}
+  ],
   'Смешанная подборка': []
 };
-MUSIC_LIBRARY['Смешанная подборка'] = [...MUSIC_LIBRARY['Кино и мультфильмы'], ...MUSIC_LIBRARY['Детские и семейные'], ...MUSIC_LIBRARY['Знакомые мелодии'], ...MUSIC_LIBRARY['Праздничные и народные']];
+MUSIC_LIBRARY['Смешанная подборка'] = [...MUSIC_LIBRARY['Кино и мультфильмы'], ...MUSIC_LIBRARY['Детские и семейные'], ...MUSIC_LIBRARY['Знакомые мелодии'], ...MUSIC_LIBRARY['Праздничные и народные'], ...MUSIC_LIBRARY['Русские хиты — тест']];
 
 
 type MidiNote = { pitch:number; start:number; duration:number; velocity:number; instrument:number };
