@@ -32,12 +32,70 @@ type Room = { code: string; hostId: string; players: Player[]; gameMode: 'quiz' 
 const app = express();
 app.use(cors());
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'quiz-tv-server' }));
-const MIDI_SLUGS = new Set(['swan-lake-theme','dance-of-the-sugar-plum-fairy','moonlight-sonata','canon-in-d','morning-mood','in-the-hall-of-the-mountain-king','turkish-march','spring','habanera','beethovens-fifth','twinkle-twinkle-little-star','frere-jacques','old-macdonald-had-a-farm','row-row-row-your-boat','mary-had-a-little-lamb','london-bridge','itsy-bitsy-spider','this-old-man','lightly-row','au-clair-de-la-lune','fur-elise','ode-to-joy','greensleeves','house-of-the-rising-sun','amazing-grace','the-entertainer','scarborough-fair','la-cucaracha','yankee-doodle','oh-susanna','when-the-saints-go-marching-in','oh-my-darling-clementine','lavenders-blue','jingle-bells','happy-birthday','silent-night','joy-to-the-world','deck-the-halls','we-wish-you-a-merry-christmas','o-christmas-tree','carol-of-the-bells','god-rest-ye-merry-gentlemen','eine-kleine-nachtmusik','minuet-in-g','pop-goes-the-weasel','sakura-sakura','auld-lang-syne','brahms-lullaby','my-bonnie-lies-over-the-ocean','god-save-the-king']);
+const MIDI_URLS: Record<string,string> = {
+  'swan-lake-theme':'https://midiplayeronline.com/songs/swan-lake-theme/melody.mid',
+  'dance-of-the-sugar-plum-fairy':'https://midiplayeronline.com/songs/dance-of-the-sugar-plum-fairy/melody.mid',
+  'moonlight-sonata':'https://midiplayeronline.com/songs/moonlight-sonata/melody.mid',
+  'canon-in-d':'https://midiplayeronline.com/songs/canon-in-d/melody.mid',
+  'morning-mood':'https://midiplayeronline.com/songs/morning-mood/melody.mid',
+  'in-the-hall-of-the-mountain-king':'https://midiplayeronline.com/songs/in-the-hall-of-the-mountain-king/melody.mid',
+  'turkish-march':'https://midiplayeronline.com/songs/turkish-march/melody.mid',
+  'spring':'https://midiplayeronline.com/songs/spring/melody.mid',
+  'habanera':'https://midiplayeronline.com/songs/habanera/melody.mid',
+  'beethovens-fifth':'https://midiplayeronline.com/songs/beethovens-fifth/melody.mid',
+  'twinkle-twinkle-little-star':'https://midiplayeronline.com/songs/twinkle-twinkle-little-star/melody.mid',
+  'frere-jacques':'https://midiplayeronline.com/songs/frere-jacques/melody.mid',
+  'old-macdonald-had-a-farm':'https://midiplayeronline.com/songs/old-macdonald-had-a-farm/melody.mid',
+  'row-row-row-your-boat':'https://midiplayeronline.com/songs/row-row-row-your-boat/melody.mid',
+  'mary-had-a-little-lamb':'https://midiplayeronline.com/songs/mary-had-a-little-lamb/melody.mid',
+  'london-bridge':'https://midiplayeronline.com/songs/london-bridge/melody.mid',
+  'itsy-bitsy-spider':'https://midiplayeronline.com/songs/itsy-bitsy-spider/melody.mid',
+  'this-old-man':'https://midiplayeronline.com/songs/this-old-man/melody.mid',
+  'lightly-row':'https://midiplayeronline.com/songs/lightly-row/melody.mid',
+  'au-clair-de-la-lune':'https://midiplayeronline.com/songs/au-clair-de-la-lune/melody.mid',
+  'fur-elise':'https://midiplayeronline.com/songs/fur-elise/melody.mid',
+  'ode-to-joy':'https://midiplayeronline.com/songs/ode-to-joy/melody.mid',
+  'greensleeves':'https://midiplayeronline.com/songs/greensleeves/melody.mid',
+  'house-of-the-rising-sun':'https://midiplayeronline.com/songs/house-of-the-rising-sun/melody.mid',
+  'amazing-grace':'https://midiplayeronline.com/songs/amazing-grace/melody.mid',
+  'the-entertainer':'https://midiplayeronline.com/songs/the-entertainer/melody.mid',
+  'scarborough-fair':'https://midiplayeronline.com/songs/scarborough-fair/melody.mid',
+  'la-cucaracha':'https://midiplayeronline.com/songs/la-cucaracha/melody.mid',
+  'yankee-doodle':'https://midiplayeronline.com/songs/yankee-doodle/melody.mid',
+  'oh-susanna':'https://midiplayeronline.com/songs/oh-susanna/melody.mid',
+  'when-the-saints-go-marching-in':'https://midiplayeronline.com/songs/when-the-saints-go-marching-in/melody.mid',
+  'oh-my-darling-clementine':'https://midiplayeronline.com/songs/oh-my-darling-clementine/melody.mid',
+  'lavenders-blue':'https://midiplayeronline.com/songs/lavenders-blue/melody.mid',
+  'jingle-bells':'https://midiplayeronline.com/songs/jingle-bells/melody.mid',
+  'happy-birthday':'https://midiplayeronline.com/songs/happy-birthday/melody.mid',
+  'silent-night':'https://midiplayeronline.com/songs/silent-night/melody.mid',
+  'joy-to-the-world':'https://midiplayeronline.com/songs/joy-to-the-world/melody.mid',
+  'deck-the-halls':'https://midiplayeronline.com/songs/deck-the-halls/melody.mid',
+  'we-wish-you-a-merry-christmas':'https://midiplayeronline.com/songs/we-wish-you-a-merry-christmas/melody.mid',
+  'o-christmas-tree':'https://midiplayeronline.com/songs/o-christmas-tree/melody.mid',
+  'carol-of-the-bells':'https://midiplayeronline.com/songs/carol-of-the-bells/melody.mid',
+  'god-rest-ye-merry-gentlemen':'https://midiplayeronline.com/songs/god-rest-ye-merry-gentlemen/melody.mid',
+  'eine-kleine-nachtmusik':'https://midiplayeronline.com/songs/eine-kleine-nachtmusik/melody.mid',
+  'minuet-in-g':'https://midiplayeronline.com/songs/minuet-in-g/melody.mid',
+  'pop-goes-the-weasel':'https://midiplayeronline.com/songs/pop-goes-the-weasel/melody.mid',
+  'sakura-sakura':'https://midiplayeronline.com/songs/sakura-sakura/melody.mid',
+  'auld-lang-syne':'https://midiplayeronline.com/songs/auld-lang-syne/melody.mid',
+  'brahms-lullaby':'https://midiplayeronline.com/songs/brahms-lullaby/melody.mid',
+  'my-bonnie-lies-over-the-ocean':'https://midiplayeronline.com/songs/my-bonnie-lies-over-the-ocean/melody.mid',
+  'god-save-the-king':'https://midiplayeronline.com/songs/god-save-the-king/melody.mid',
+  'ru-beat-boom':'https://mzxbox.ru/midi/midiru-archive-2022-02-25/music_files/449.mid',
+  'ru-a-ty-ne-letchik':'https://mzxbox.ru/midi/midiru-archive-2022-02-25/music_files/344.mid',
+  'ru-20-let-spustya':'https://mzxbox.ru/midi/midiru-archive-2022-02-25/music_files/138.mid',
+  'ru-ali-baba':'https://mzxbox.ru/midi/midiru-archive-2022-02-25/music_files/377.mid',
+  'ru-5-minut':'https://mzxbox.ru/midi/midiru-archive-2022-02-25/music_files/128.mid'
+};
+
 app.get('/api/midi/:slug', async (req,res) => {
   const slug=String(req.params.slug||'');
-  if(!MIDI_SLUGS.has(slug)) return res.status(404).send('Unknown melody');
+  const midiUrl=MIDI_URLS[slug];
+  if(!midiUrl) return res.status(404).send('Unknown melody');
   try {
-    const upstream=await fetch('https://midiplayeronline.com/songs/'+slug+'/melody.mid');
+    const upstream=await fetch(midiUrl);
     if(!upstream.ok) return res.status(502).send('MIDI source unavailable');
     const bytes=Buffer.from(await upstream.arrayBuffer());
     res.setHeader('Content-Type','audio/midi');
