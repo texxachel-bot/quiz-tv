@@ -109,8 +109,6 @@ const MUSIC_LIBRARY: Record<string, MusicTrack[]> = {
     {title:'Зелёные рукава',artist:'Английская народная мелодия',slug:'greensleeves'},
     {title:'Дом восходящего солнца',artist:'Американская народная песня',slug:'house-of-the-rising-sun'},
     {title:'Аллилуйя (Amazing Grace)',artist:'Традиционный гимн',slug:'amazing-grace'},
-    {title:'Лунная соната',artist:'Людвиг ван Бетховен',slug:'moonlight-sonata'},
-    {title:'Турецкий марш',artist:'Вольфганг Амадей Моцарт',slug:'turkish-march'},
     {title:'Регтайм «Артист»',artist:'Скотт Джоплин',slug:'the-entertainer'},
     {title:'Скарборо-фэйр',artist:'Английская народная песня',slug:'scarborough-fair'},
     {title:'Ла Кукарача',artist:'Мексиканская народная песня',slug:'la-cucaracha'},
@@ -134,7 +132,6 @@ const MUSIC_LIBRARY: Record<string, MusicTrack[]> = {
     {title:'O Christmas Tree',artist:'Немецкая народная песня',slug:'o-christmas-tree'},
     {title:'Carol of the Bells',artist:'Николай Леонтович',slug:'carol-of-the-bells'},
     {title:'God Rest Ye Merry, Gentlemen',artist:'Английская народная песня',slug:'god-rest-ye-merry-gentlemen'},
-    {title:'Amazing Grace',artist:'Традиционный гимн',slug:'amazing-grace'}
   ],
   'Смешанная подборка': []
 };
