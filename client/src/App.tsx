@@ -6,7 +6,7 @@ type Player = { id: string; nickname: string; score: number };
 type RoomSnapshot = { code: string; players: Player[]; gameMode?: 'quiz' | 'music' };
 type Ack = { ok: boolean; room?: RoomSnapshot; error?: string };
 type MusicState = {started:boolean;finished:boolean;trackIndex:number;totalTracks:number;category:string;active:boolean;firstBuzz:string|null;submittedAnswer:string|null;attempted:string[];revealed:boolean;title:string|null;artist:string|null};
-type MusicTrack = {title:string;artist:string;url:string};
+type MusicTrack = {title:string;artist:string;slug:string};
 type AuctionState = { players:string[]; passed:string[]; currentTurn:string; currentBid:number; highestBidder:string|null };
 type GameState = { started:boolean; finished?:boolean; question:{category:number;question:number;text:string;answer:string;value:number;firstBuzz:string|null;submittedAnswer:string|null;attempted:string[];endsAt:number}|null; used:string[]; auction:AuctionState|null };
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || window.location.origin.replace(':5173', ':3001');
@@ -75,29 +75,94 @@ const CATEGORIES = [
 ];
 
 const MUSIC_LIBRARY: Record<string, MusicTrack[]> = {
-  'Ретро 90-х и 2000-х (в стиле)': [
-    {title:'Slay The Evil (8-bit)',artist:'CC0 GameDev Music',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/8-bit_Music_for_GameDev_-_01._Slay_The_Evil.opus'},
-    {title:'Perilous Dungeon (8-bit)',artist:'CC0 GameDev Music',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/8-bit_Music_for_GameDev_-_02._Perilous_Dungeon.opus'},
-    {title:'Mechanical Complex (8-bit)',artist:'CC0 GameDev Music',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/8-bit_Music_for_GameDev_-_04._Mechanical_Complex.opus'},
-    {title:'Last Mission (8-bit)',artist:'CC0 GameDev Music',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/8-bit_Music_for_GameDev_-_05._Last_Mission.opus'}
+  'Кино и мультфильмы': [
+    {title:'Лебединое озеро',artist:'Пётр Чайковский',slug:'swan-lake-theme'},
+    {title:'Танец феи Драже',artist:'Пётр Чайковский',slug:'dance-of-the-sugar-plum-fairy'},
+    {title:'Лунная соната',artist:'Людвиг ван Бетховен',slug:'moonlight-sonata'},
+    {title:'Канон ре мажор',artist:'Иоганн Пахельбель',slug:'canon-in-d'},
+    {title:'Утро (Пер Гюнт)',artist:'Эдвард Григ',slug:'morning-mood'},
+    {title:'В пещере горного короля',artist:'Эдвард Григ',slug:'in-the-hall-of-the-mountain-king'},
+    {title:'Турецкий марш',artist:'Вольфганг Амадей Моцарт',slug:'turkish-march'},
+    {title:'Весна (Времена года)',artist:'Антонио Вивальди',slug:'spring'},
+    {title:'Хабанера (Кармен)',artist:'Жорж Бизе',slug:'habanera'},
+    {title:'Пятая симфония — начало',artist:'Людвиг ван Бетховен',slug:'beethovens-fifth'}
   ],
-  'Мультяшная музыка (оригинальные треки)': [
-    {title:'Happy Clappy',artist:'John Bartmann · CC0',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/John_Bartmann_-_09_-_Happy_Clappy.ogg'},
-    {title:'Bouncy Gypsy Beats',artist:'John Bartmann · CC0',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/John_Bartmann_-_03_-_Bouncy_Gypsy_Beats.ogg'},
-    {title:'Childhood Scene',artist:'Komiku · CC0',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/Komiku_-_01_-_Childhood_scene.ogg'}
+  'Детские и семейные': [
+    {title:'Мерцай, звёздочка',artist:'Традиционная французская мелодия',slug:'twinkle-twinkle-little-star'},
+    {title:'Братец Жак',artist:'Французская народная песня',slug:'frere-jacques'},
+    {title:'У старого Макдональда была ферма',artist:'Народная песня',slug:'old-macdonald-had-a-farm'},
+    {title:'Греби, греби, лодочка',artist:'Народная песня',slug:'row-row-row-your-boat'},
+    {title:'Мэри и ягнёнок',artist:'Сара Джозефа Хейл',slug:'mary-had-a-little-lamb'},
+    {title:'Лондонский мост',artist:'Английская народная песня',slug:'london-bridge'},
+    {title:'Паучок',artist:'Народная песенка',slug:'itsy-bitsy-spider'},
+    {title:'Этот старик',artist:'Английская народная песня',slug:'this-old-man'},
+    {title:'Лёгкая лодка (Lightly Row)',artist:'Немецкая народная песня',slug:'lightly-row'},
+    {title:'Французская лунная песенка',artist:'Народная мелодия',slug:'au-clair-de-la-lune'}
   ],
-  'Киношная музыка (инструменталы)': [
-    {title:'Chill Out Theme',artist:'Komiku · CC0',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/Komiku_-_02_-_Chill_Out_Theme.ogg'},
-    {title:'Arpeggio Dreamer',artist:'dolphinana · CC0',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/Arpeggio_Dreamer.ogg'},
-    {title:'Last Mission',artist:'CC0 GameDev Music',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/8-bit_Music_for_GameDev_-_05._Last_Mission.opus'}
+  'Знакомые мелодии': [
+    {title:'К Элизе',artist:'Людвиг ван Бетховен',slug:'fur-elise'},
+    {title:'Ода к радости',artist:'Людвиг ван Бетховен',slug:'ode-to-joy'},
+    {title:'Зелёные рукава',artist:'Английская народная мелодия',slug:'greensleeves'},
+    {title:'Дом восходящего солнца',artist:'Американская народная песня',slug:'house-of-the-rising-sun'},
+    {title:'Аллилуйя (Amazing Grace)',artist:'Традиционный гимн',slug:'amazing-grace'},
+    {title:'Лунная соната',artist:'Людвиг ван Бетховен',slug:'moonlight-sonata'},
+    {title:'Турецкий марш',artist:'Вольфганг Амадей Моцарт',slug:'turkish-march'},
+    {title:'Регтайм «Артист»',artist:'Скотт Джоплин',slug:'the-entertainer'},
+    {title:'Скарборо-фэйр',artist:'Английская народная песня',slug:'scarborough-fair'},
+    {title:'Ла Кукарача',artist:'Мексиканская народная песня',slug:'la-cucaracha'},
+    {title:'Янки Дудл',artist:'Американская народная песня',slug:'yankee-doodle'},
+    {title:'О, Сюзанна',artist:'Стивен Фостер',slug:'oh-susanna'},
+    {title:'Когда святые маршируют',artist:'Американская народная песня',slug:'when-the-saints-go-marching-in'},
+    {title:'Клементина',artist:'Перси Монтроуз',slug:'oh-my-darling-clementine'},
+    {title:'Лавандовый синий',artist:'Английская народная песня',slug:'lavenders-blue'}
   ],
-  'Музыка в стиле сериалов': [
-    {title:'High Technologic Beat Explosion',artist:'Loyalty Freak Music · CC0',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/Loyalty_Freak_Music_-_02_-_High_Technologic_Beat_Explosion.ogg'},
-    {title:'Bitpop',artist:'Laurel Wreath of Victors · CC0',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/Bitpop.wav'},
-    {title:'Chill Beat',artist:'Maddy · CC0',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/Chill_Beat.ogg'}
-  ]
+  'Праздничные и народные': [
+    {title:'Jingle Bells',artist:'Джеймс Лорд Пьерпонт',slug:'jingle-bells'},
+    {title:'С днём рождения',artist:'Милдред и Патти Хилл',slug:'happy-birthday'},
+    {title:'Тихая ночь',artist:'Франц Грубер',slug:'silent-night'},
+    {title:'Радуйся, мир',artist:'Лоуэлл Мейсон',slug:'joy-to-the-world'},
+    {title:'Deck the Halls',artist:'Уэльская народная мелодия',slug:'deck-the-halls'},
+    {title:'We Wish You a Merry Christmas',artist:'Английская народная песня',slug:'we-wish-you-a-merry-christmas'},
+    {title:'O Christmas Tree',artist:'Немецкая народная песня',slug:'o-christmas-tree'},
+    {title:'Carol of the Bells',artist:'Николай Леонтович',slug:'carol-of-the-bells'},
+    {title:'God Rest Ye Merry, Gentlemen',artist:'Английская народная песня',slug:'god-rest-ye-merry-gentlemen'},
+    {title:'Amazing Grace',artist:'Традиционный гимн',slug:'amazing-grace'}
+  ],
+  'Смешанная подборка': []
 };
-MUSIC_LIBRARY['Смешанная подборка'] = Object.values(MUSIC_LIBRARY).flat();
+MUSIC_LIBRARY['Смешанная подборка'] = [...MUSIC_LIBRARY['Кино и мультфильмы'], ...MUSIC_LIBRARY['Детские и семейные'], ...MUSIC_LIBRARY['Знакомые мелодии'], ...MUSIC_LIBRARY['Праздничные и народные']];
+
+
+type MidiNote = { pitch:number; start:number; duration:number; velocity:number };
+function readMidiNotes(buffer:ArrayBuffer): MidiNote[] {
+  const b=new Uint8Array(buffer); let p=0;
+  const u32=()=>{const v=(b[p]*0x1000000)+(b[p+1]<<16)+(b[p+2]<<8)+b[p+3];p+=4;return v>>>0;};
+  const u16=()=>{const v=(b[p]<<8)|b[p+1];p+=2;return v;};
+  const str=(n:number)=>{let s='';for(let i=0;i<n;i++)s+=String.fromCharCode(b[p++]);return s;};
+  if(str(4)!=='MThd') throw new Error('Неверный MIDI-файл');
+  const headerLen=u32(); const format=u16(); const tracks=u16(); const division=u16(); p=8+headerLen;
+  if(!division || division&0x8000) throw new Error('Неподдерживаемый формат MIDI');
+  const notes:MidiNote[]=[];
+  for(let t=0;t<tracks && p<b.length;t++){
+    if(str(4)!=='MTrk') throw new Error('Повреждён MIDI-трек');
+    const len=u32(), end=p+len; let tick=0, tempo=500000, running=0, seconds=0, lastTick=0;
+    const active=new Map<string,{pitch:number;start:number;velocity:number}>();
+    const variable=()=>{let v=0,c=0;do{c=b[p++];v=(v<<7)|(c&127);}while(c&128&&p<end);return v;};
+    while(p<end){
+      const delta=variable(); tick+=delta; seconds+=(tick-lastTick)*tempo/1000000/division; lastTick=tick;
+      let status=b[p++];
+      if(status<0x80){p--;status=running;} else if(status<0xf0) running=status;
+      if(status===0xff){const type=b[p++],n=variable();if(type===0x51&&n===3)tempo=(b[p]<<16)|(b[p+1]<<8)|b[p+2];p+=n;continue;}
+      if(status===0xf0||status===0xf7){const n=variable();p+=n;continue;}
+      const kind=status&0xf0,channel=status&15,a=b[p++],c=(kind===0xc0||kind===0xd0)?0:b[p++];
+      if(kind===0x90&&c>0){active.set(channel+':'+a,{pitch:a,start:seconds,velocity:c});}
+      else if(kind===0x80||(kind===0x90&&c===0)){const key=channel+':'+a,old=active.get(key);if(old){notes.push({pitch:old.pitch,start:old.start,duration:Math.max(.06,seconds-old.start),velocity:old.velocity});active.delete(key);}}
+    }
+    for(const old of active.values())notes.push({pitch:old.pitch,start:old.start,duration:.18,velocity:old.velocity});
+    p=end;
+  }
+  return notes.sort((a,b)=>a.start-b.start);
+}
 
 export default function App() {
   const [socket, setSocket] = useState<Socket | null>(null);
@@ -107,7 +172,8 @@ export default function App() {
   const [musicCategory, setMusicCategory] = useState('Смешанная подборка');
   const [activeTrackIndex, setActiveTrackIndex] = useState(0);
   const [musicState, setMusicState] = useState<MusicState>({started:false,finished:false,trackIndex:-1,totalTracks:0,category:'',active:false,firstBuzz:null,submittedAnswer:null,attempted:[],revealed:false,title:null,artist:null});
-  const audioRef = useRef<HTMLAudioElement>(null);
+  const audioContextRef = useRef<AudioContext|null>(null);
+  const activeOscillatorsRef = useRef<OscillatorNode[]>([]);
   const playTimerRef = useRef<number | undefined>(undefined);
   const [nickname, setNickname] = useState('');
   const [answerText, setAnswerText] = useState('');
@@ -169,18 +235,42 @@ export default function App() {
       else setRoom(r.room);
     });
   };
-  const playMusicTrack = () => {
-    const track=musicTracks[activeTrackIndex]; if (!track || !socket?.connected) return;
-    const audio=audioRef.current; if (!audio) return;
+  const stopMidiPlayback = () => {
+    activeOscillatorsRef.current.forEach(o=>{try{o.stop();}catch{}});
+    activeOscillatorsRef.current=[];
     if (playTimerRef.current) window.clearTimeout(playTimerRef.current);
-    audio.pause(); audio.src=track.url; audio.currentTime=0;
-    audio.play().then(()=>{playTimerRef.current=window.setTimeout(()=>audio.pause(),8000);}).catch(()=>setError('Браузер не разрешил воспроизведение. Нажми кнопку ещё раз.'));
-    socket.emit('music:play',{index:activeTrackIndex,title:track.title,artist:track.artist,category:musicCategory},(r:Ack)=>{
-      if (!r.ok) {audio.pause();setError(r.error||'Не удалось начать фрагмент');}
-    });
+  };
+  const playMusicTrack = async () => {
+    const track=musicTracks[activeTrackIndex]; if (!track || !socket?.connected) return;
+    stopMidiPlayback(); setError('');
+    try {
+      const response=await fetch('/api/midi/'+encodeURIComponent(track.slug));
+      if(!response.ok) throw new Error('Не удалось загрузить ноты этой мелодии.');
+      const notes=readMidiNotes(await response.arrayBuffer());
+      if(!notes.length) throw new Error('В MIDI-файле нет нот.');
+      const Ctx=window.AudioContext || (window as any).webkitAudioContext;
+      const ctx=audioContextRef.current || new Ctx(); audioContextRef.current=ctx;
+      await ctx.resume();
+      const startAt=ctx.currentTime+0.12, clipSeconds=8;
+      notes.filter(n=>n.start<clipSeconds).forEach(n=>{
+        const osc=ctx.createOscillator(),gain=ctx.createGain();
+        osc.type='triangle'; osc.frequency.value=440*Math.pow(2,(n.pitch-69)/12);
+        const when=startAt+n.start, duration=Math.min(n.duration,clipSeconds-n.start);
+        const volume=Math.max(.015,Math.min(.13,n.velocity/127*.14));
+        gain.gain.setValueAtTime(.0001,when);
+        gain.gain.exponentialRampToValueAtTime(volume,when+.012);
+        gain.gain.setTargetAtTime(.0001,when+Math.max(.02,duration-.035),.025);
+        osc.connect(gain);gain.connect(ctx.destination);
+        osc.start(when);osc.stop(when+duration+.08);activeOscillatorsRef.current.push(osc);
+      });
+      playTimerRef.current=window.setTimeout(()=>{activeOscillatorsRef.current=[];},clipSeconds*1000+300);
+      socket.emit('music:play',{index:activeTrackIndex,title:track.title,artist:track.artist,category:musicCategory},(r:Ack)=>{
+        if (!r.ok) {stopMidiPlayback();setError(r.error||'Не удалось начать раунд');}
+      });
+    } catch(e) { stopMidiPlayback(); setError(e instanceof Error?e.message:'Не удалось воспроизвести ноты.'); }
   };
   const nextMusicTrack = () => {
-    if (playTimerRef.current) window.clearTimeout(playTimerRef.current); audioRef.current?.pause();
+    stopMidiPlayback();
     setActiveTrackIndex(i=>Math.min(i+1,Math.max(0,musicTracks.length-1)));
     socket?.emit('music:next',(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось переключить фрагмент');});
   };
@@ -209,12 +299,12 @@ export default function App() {
     <header className="topbar"><div className="brand">ШЕВЧЕНКО <span>life</span></div><div className="connection">КОМНАТА {room.code}</div></header>
     <div className="game-heading"><div className="eyebrow">СЕМЕЙНАЯ МУЗЫКАЛЬНАЯ ИГРА</div><h1>Угадай мелодию</h1><p className="muted">{musicState.category} · фрагмент {Math.max(0,musicState.trackIndex+1)} из {musicTracks.length}</p></div>
     <section className="score-strip">{room.players.map((p,i)=><div className="score-chip" key={p.id}><span>{i+1}. {p.nickname}</span><b>{p.score}</b></div>)}</section>
-    <section className="music-host-card"><audio ref={audioRef} preload="auto"/>
+    <section className="music-host-card">
       <h2>{musicState.revealed ? 'Ответ' : musicState.active ? 'Слушаем фрагмент' : 'Подготовка следующего фрагмента'}</h2>
       {musicState.firstBuzz && <div className="submitted-answer"><div>{room.players.find(p=>p.id===musicState.firstBuzz)?.nickname} отвечает</div>{musicState.submittedAnswer || 'Игрок вводит ответ на телефоне…'}</div>}
       {musicState.revealed && <div className="answer-reveal">{musicState.title}{musicState.artist ? ' — '+musicState.artist : ''}</div>}
-      <div className="muted">Выбран файл: {musicTracks[activeTrackIndex]?.title || 'не выбран'}</div>
-      <div className="question-actions"><button disabled={!musicTracks.length} onClick={playMusicTrack}>Воспроизвести 8 секунд</button>
+      <div className="muted">Мелодия: {musicTracks[activeTrackIndex]?.title || 'не выбрана'}</div>
+      <div className="question-actions"><button disabled={!musicTracks.length} onClick={playMusicTrack}>Сыграть ноты · 8 секунд</button>
         {musicState.firstBuzz && musicState.submittedAnswer && <><button onClick={()=>socket?.emit('music:judge',{result:'correct'},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось принять ответ');})}>Верно · +100</button><button className="secondary-button" onClick={()=>socket?.emit('music:judge',{result:'wrong'},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось отклонить ответ');})}>Неверно · −50</button></>}
         <button className="secondary-button" onClick={()=>socket?.emit('music:reveal',(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось открыть ответ');})}>Показать ответ</button>
         <button className="secondary-button" disabled={activeTrackIndex>=musicTracks.length-1} onClick={nextMusicTrack}>Следующий фрагмент</button><button className="secondary-button" onClick={()=>socket?.emit('music:finish',(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось завершить игру');})}>Завершить игру</button></div>
@@ -234,11 +324,11 @@ export default function App() {
   return <main className="tv-shell">
     <header className="topbar"><div className="brand">ШЕВЧЕНКО <span>life</span></div><div className="connection">{status}</div></header>
     <section className="hero"><div className="eyebrow">ВИКТОРИНА ДЛЯ ДРУЗЕЙ И СЕМЬИ</div><h1>Проверь, кто здесь<br/><span>самый эрудированный</span></h1><p className="muted">Подключите телефоны и играйте вместе на большом экране.</p></section>
-    {!room ? <section className="panel create-panel"><div className="qr-placeholder">?</div><div><h2>Выберите игру</h2><div className="mode-picker"><button className={selectedMode==='quiz'?'mode-option active':'mode-option'} onClick={()=>setSelectedMode('quiz')}>Викторина</button><button className={selectedMode==='music'?'mode-option active':'mode-option'} onClick={()=>setSelectedMode('music')}>Угадай мелодию</button></div>{selectedMode==='quiz' ? <p className="muted">Вопросы, ответы и соревнование на знания.</p> : <><p className="muted">В игре готовые бесплатные треки CC0 в стиле ретро, мультфильмов, кино и сериалов. Это не оригинальные хиты и саундтреки.</p><label className="music-file-label">Категория<select value={musicCategory} onChange={e=>{setMusicCategory(e.target.value);setMusicTracks(MUSIC_LIBRARY[e.target.value] || MUSIC_LIBRARY['Смешанная подборка']);setActiveTrackIndex(0);}}><option>Смешанная подборка</option><option>Ретро 90-х и 2000-х (в стиле)</option><option>Мультяшная музыка (оригинальные треки)</option><option>Киношная музыка (инструменталы)</option><option>Музыка в стиле сериалов</option></select></label><p className="muted">В подборке: {musicTracks.length} фрагментов. Для воспроизведения нужен интернет.</p></>}<button disabled={!socket?.connected || busy} onClick={create}>{busy ? 'Создаём…' : 'Создать комнату'}</button>{error && <p className="error">{error}</p>}</div></section> :
+    {!room ? <section className="panel create-panel"><div className="qr-placeholder">?</div><div><h2>Выберите игру</h2><div className="mode-picker"><button className={selectedMode==='quiz'?'mode-option active':'mode-option'} onClick={()=>setSelectedMode('quiz')}>Викторина</button><button className={selectedMode==='music'?'mode-option active':'mode-option'} onClick={()=>setSelectedMode('music')}>Угадай мелодию</button></div>{selectedMode==='quiz' ? <p className="muted">Вопросы, ответы и соревнование на знания.</p> : <><p className="muted">Мелодии звучат отдельными нотами на синтезаторе. После ответа показываем название и автора.</p><label className="music-file-label">Категория<select value={musicCategory} onChange={e=>{setMusicCategory(e.target.value);setMusicTracks(MUSIC_LIBRARY[e.target.value] || MUSIC_LIBRARY['Смешанная подборка']);setActiveTrackIndex(0);}}>{Object.keys(MUSIC_LIBRARY).map(name=><option key={name}>{name}</option>)}</select></label><p className="muted">В подборке: {musicTracks.length} мелодий. Для загрузки нот нужен интернет.</p></>}<button disabled={!socket?.connected || busy} onClick={create}>{busy ? 'Создаём…' : 'Создать комнату'}</button>{error && <p className="error">{error}</p>}</div></section> :
       <section className="lobby"><div className="panel invite-panel"><div><div className="eyebrow">КОД КОМНАТЫ</div><div className="room-code">{room.code}</div><p className="muted">Наведите камеру телефона на QR-код</p></div><div className="qr-card"><QRCodeSVG value={invite} size={190} level="M"/></div><div className="invite-link">{invite}</div></div>
       <div className="panel players-panel"><div className="players-heading"><div><div className="eyebrow">ИГРОВОЕ ТАБЛО</div><h2>Участники и счёт</h2></div><div className="player-count">{room.players.length}/10</div></div>
       {room.players.length === 0 ? <div className="empty-state">Пока никто не подключился. Отсканируйте QR-код телефоном.</div> : <div className="player-grid">{room.players.map((p,i)=><div className="player-card" key={p.id}><div className="player-name"><span className="player-number">{i+1}</span>{p.nickname}</div><div className="player-score"><strong>{p.score ?? 0}</strong><span>баллов</span></div></div>)}</div>}
-      {room.gameMode==='music' ? <><div className="waiting-note">{room.players.length>=2?'Игроки подключились. Можно начинать.':'Для начала нужно минимум 2 игрока.'} В подборке: {musicTracks.length} треков.</div><button className="start-game-button" disabled={room.players.length<2 || musicTracks.length===0} onClick={startMusicGame}>Начать «Угадай мелодию»</button></> : <><div className="waiting-note">{room.players.length >= 2 ? 'Минимум игроков набран. Можно начинать викторину.' : 'Для начала игры нужно минимум 2 игрока.'}</div><button className="start-game-button" disabled={room.players.length<2} onClick={()=>socket?.emit('game:start', {}, (r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось начать игру');})}>Начать викторину</button></>}</div></section>}
+      {room.gameMode==='music' ? <><div className="waiting-note">{room.players.length>=2?'Игроки подключились. Можно начинать.':'Для начала нужно минимум 2 игрока.'} В подборке: {musicTracks.length} мелодий.</div><button className="start-game-button" disabled={room.players.length<2 || musicTracks.length===0} onClick={startMusicGame}>Начать «Угадай мелодию»</button></> : <><div className="waiting-note">{room.players.length >= 2 ? 'Минимум игроков набран. Можно начинать викторину.' : 'Для начала игры нужно минимум 2 игрока.'}</div><button className="start-game-button" disabled={room.players.length<2} onClick={()=>socket?.emit('game:start', {}, (r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось начать игру');})}>Начать викторину</button></>}</div></section>}
     <footer>Шевченко life · Игровое табло</footer>
   </main>;
 }

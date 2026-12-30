@@ -32,6 +32,19 @@ type Room = { code: string; hostId: string; players: Player[]; gameMode: 'quiz' 
 const app = express();
 app.use(cors());
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'quiz-tv-server' }));
+const MIDI_SLUGS = new Set(['swan-lake-theme','dance-of-the-sugar-plum-fairy','moonlight-sonata','canon-in-d','morning-mood','in-the-hall-of-the-mountain-king','turkish-march','spring','habanera','beethovens-fifth','twinkle-twinkle-little-star','frere-jacques','old-macdonald-had-a-farm','row-row-row-your-boat','mary-had-a-little-lamb','london-bridge','itsy-bitsy-spider','this-old-man','lightly-row','au-clair-de-la-lune','fur-elise','ode-to-joy','greensleeves','house-of-the-rising-sun','amazing-grace','the-entertainer','scarborough-fair','la-cucaracha','yankee-doodle','oh-susanna','when-the-saints-go-marching-in','oh-my-darling-clementine','lavenders-blue','jingle-bells','happy-birthday','silent-night','joy-to-the-world','deck-the-halls','we-wish-you-a-merry-christmas','o-christmas-tree','carol-of-the-bells','god-rest-ye-merry-gentlemen']);
+app.get('/api/midi/:slug', async (req,res) => {
+  const slug=String(req.params.slug||'');
+  if(!MIDI_SLUGS.has(slug)) return res.status(404).send('Unknown melody');
+  try {
+    const upstream=await fetch('https://midiplayeronline.com/songs/'+slug+'/melody.mid');
+    if(!upstream.ok) return res.status(502).send('MIDI source unavailable');
+    const bytes=Buffer.from(await upstream.arrayBuffer());
+    res.setHeader('Content-Type','audio/midi');
+    res.setHeader('Cache-Control','public, max-age=86400');
+    res.send(bytes);
+  } catch { res.status(502).send('MIDI source unavailable'); }
+});
 
 // In production the same Node.js service serves the built React app.
 // This keeps the website and Socket.IO on one origin (no extra client URL config).
