@@ -76,25 +76,25 @@ const CATEGORIES = [
 
 const MUSIC_LIBRARY: Record<string, MusicTrack[]> = {
   'Ретро 90-х и 2000-х (в стиле)': [
-    {title:'Cassette Deck Rewind',artist:'WSOS™',url:'https://wsos.app/media/music/cassette-deck-rewind.m4a'},
-    {title:'Mirrorball Mondays',artist:'WSOS™',url:'https://wsos.app/media/music/mirrorball-mondays.m4a'},
-    {title:'Midnight Overpass',artist:'WSOS™',url:'https://wsos.app/media/music/midnight-overpass.m4a'},
-    {title:'Boombox Bounce Back',artist:'WSOS™',url:'https://wsos.app/media/music/boombox-bounce-back.m4a'}
+    {title:'Slay The Evil (8-bit)',artist:'CC0 GameDev Music',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/8-bit_Music_for_GameDev_-_01._Slay_The_Evil.opus'},
+    {title:'Perilous Dungeon (8-bit)',artist:'CC0 GameDev Music',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/8-bit_Music_for_GameDev_-_02._Perilous_Dungeon.opus'},
+    {title:'Mechanical Complex (8-bit)',artist:'CC0 GameDev Music',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/8-bit_Music_for_GameDev_-_04._Mechanical_Complex.opus'},
+    {title:'Last Mission (8-bit)',artist:'CC0 GameDev Music',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/8-bit_Music_for_GameDev_-_05._Last_Mission.opus'}
   ],
   'Мультяшная музыка (оригинальные треки)': [
-    {title:'Bubble Wand Bounce',artist:'WSOS™',url:'https://wsos.app/media/music/bubble-wand-bounce.m4a'},
-    {title:'Crayon Box Sunshine',artist:'WSOS™',url:'https://wsos.app/media/music/crayon-box-sunshine.m4a'},
-    {title:'Music Box Moonbeams',artist:'WSOS™',url:'https://wsos.app/media/music/music-box-moonbeams.m4a'}
+    {title:'Happy Clappy',artist:'John Bartmann · CC0',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/John_Bartmann_-_09_-_Happy_Clappy.ogg'},
+    {title:'Bouncy Gypsy Beats',artist:'John Bartmann · CC0',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/John_Bartmann_-_03_-_Bouncy_Gypsy_Beats.ogg'},
+    {title:'Childhood Scene',artist:'Komiku · CC0',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/Komiku_-_01_-_Childhood_scene.ogg'}
   ],
   'Киношная музыка (инструменталы)': [
-    {title:'Last Light Charge',artist:'WSOS™',url:'https://wsos.app/media/music/last-light-charge.m4a'},
-    {title:'Ridgeline Dawn',artist:'WSOS™',url:'https://wsos.app/media/music/ridgeline-dawn.m4a'},
-    {title:'Night Bus Velocity',artist:'WSOS™',url:'https://wsos.app/media/music/night-bus-velocity.m4a'}
+    {title:'Chill Out Theme',artist:'Komiku · CC0',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/Komiku_-_02_-_Chill_Out_Theme.ogg'},
+    {title:'Arpeggio Dreamer',artist:'dolphinana · CC0',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/Arpeggio_Dreamer.ogg'},
+    {title:'Last Mission',artist:'CC0 GameDev Music',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/8-bit_Music_for_GameDev_-_05._Last_Mission.opus'}
   ],
   'Музыка в стиле сериалов': [
-    {title:'Arcade Afterglow',artist:'WSOS™',url:'https://wsos.app/media/music/arcade-afterglow.m4a'},
-    {title:'Chrome Highway',artist:'WSOS™',url:'https://wsos.app/media/music/chrome-highway.m4a'},
-    {title:'Foundry Signal',artist:'WSOS™',url:'https://wsos.app/media/music/foundry-signal.m4a'}
+    {title:'High Technologic Beat Explosion',artist:'Loyalty Freak Music · CC0',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/Loyalty_Freak_Music_-_02_-_High_Technologic_Beat_Explosion.ogg'},
+    {title:'Bitpop',artist:'Laurel Wreath of Victors · CC0',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/Bitpop.wav'},
+    {title:'Chill Beat',artist:'Maddy · CC0',url:'https://commons.wikimedia.org/wiki/Special:Redirect/file/Chill_Beat.ogg'}
   ]
 };
 MUSIC_LIBRARY['Смешанная подборка'] = Object.values(MUSIC_LIBRARY).flat();
@@ -234,7 +234,7 @@ export default function App() {
   return <main className="tv-shell">
     <header className="topbar"><div className="brand">ШЕВЧЕНКО <span>life</span></div><div className="connection">{status}</div></header>
     <section className="hero"><div className="eyebrow">ВИКТОРИНА ДЛЯ ДРУЗЕЙ И СЕМЬИ</div><h1>Проверь, кто здесь<br/><span>самый эрудированный</span></h1><p className="muted">Подключите телефоны и играйте вместе на большом экране.</p></section>
-    {!room ? <section className="panel create-panel"><div className="qr-placeholder">?</div><div><h2>Выберите игру</h2><div className="mode-picker"><button className={selectedMode==='quiz'?'mode-option active':'mode-option'} onClick={()=>setSelectedMode('quiz')}>Викторина</button><button className={selectedMode==='music'?'mode-option active':'mode-option'} onClick={()=>setSelectedMode('music')}>Угадай мелодию</button></div>{selectedMode==='quiz' ? <p className="muted">Вопросы, ответы и соревнование на знания.</p> : <><p className="muted">Музыка уже встроена в игру. Это бесплатные инструментальные треки, а не оригинальные хиты и саундтреки. Файлы вручную загружать не нужно.</p><label className="music-file-label">Категория<select value={musicCategory} onChange={e=>{setMusicCategory(e.target.value);setMusicTracks(MUSIC_LIBRARY[e.target.value] || MUSIC_LIBRARY['Смешанная подборка']);setActiveTrackIndex(0);}}><option>Смешанная подборка</option><option>Ретро 90-х и 2000-х (в стиле)</option><option>Мультяшная музыка (оригинальные треки)</option><option>Киношная музыка (инструменталы)</option><option>Музыка в стиле сериалов</option></select></label><p className="muted">В подборке: {musicTracks.length} фрагментов. Для воспроизведения нужен интернет.</p></>}<button disabled={!socket?.connected || busy} onClick={create}>{busy ? 'Создаём…' : 'Создать комнату'}</button>{error && <p className="error">{error}</p>}</div></section> :
+    {!room ? <section className="panel create-panel"><div className="qr-placeholder">?</div><div><h2>Выберите игру</h2><div className="mode-picker"><button className={selectedMode==='quiz'?'mode-option active':'mode-option'} onClick={()=>setSelectedMode('quiz')}>Викторина</button><button className={selectedMode==='music'?'mode-option active':'mode-option'} onClick={()=>setSelectedMode('music')}>Угадай мелодию</button></div>{selectedMode==='quiz' ? <p className="muted">Вопросы, ответы и соревнование на знания.</p> : <><p className="muted">В игре готовые бесплатные треки CC0 в стиле ретро, мультфильмов, кино и сериалов. Это не оригинальные хиты и саундтреки.</p><label className="music-file-label">Категория<select value={musicCategory} onChange={e=>{setMusicCategory(e.target.value);setMusicTracks(MUSIC_LIBRARY[e.target.value] || MUSIC_LIBRARY['Смешанная подборка']);setActiveTrackIndex(0);}}><option>Смешанная подборка</option><option>Ретро 90-х и 2000-х (в стиле)</option><option>Мультяшная музыка (оригинальные треки)</option><option>Киношная музыка (инструменталы)</option><option>Музыка в стиле сериалов</option></select></label><p className="muted">В подборке: {musicTracks.length} фрагментов. Для воспроизведения нужен интернет.</p></>}<button disabled={!socket?.connected || busy} onClick={create}>{busy ? 'Создаём…' : 'Создать комнату'}</button>{error && <p className="error">{error}</p>}</div></section> :
       <section className="lobby"><div className="panel invite-panel"><div><div className="eyebrow">КОД КОМНАТЫ</div><div className="room-code">{room.code}</div><p className="muted">Наведите камеру телефона на QR-код</p></div><div className="qr-card"><QRCodeSVG value={invite} size={190} level="M"/></div><div className="invite-link">{invite}</div></div>
       <div className="panel players-panel"><div className="players-heading"><div><div className="eyebrow">ИГРОВОЕ ТАБЛО</div><h2>Участники и счёт</h2></div><div className="player-count">{room.players.length}/10</div></div>
       {room.players.length === 0 ? <div className="empty-state">Пока никто не подключился. Отсканируйте QR-код телефоном.</div> : <div className="player-grid">{room.players.map((p,i)=><div className="player-card" key={p.id}><div className="player-name"><span className="player-number">{i+1}</span>{p.nickname}</div><div className="player-score"><strong>{p.score ?? 0}</strong><span>баллов</span></div></div>)}</div>}
