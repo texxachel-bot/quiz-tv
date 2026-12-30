@@ -3,12 +3,23 @@ import cors from 'cors';
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import { randomInt } from 'node:crypto';
+import { resolve } from 'node:path';
 
 type Player = { id: string; nickname: string };
 type Room = { code: string; hostId: string; players: Player[] };
 const app = express();
 app.use(cors());
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'quiz-tv-server' }));
+
+// In production the same Node.js service serves the built React app.
+// This keeps the website and Socket.IO on one origin (no extra client URL config).
+const clientDist = resolve(process.cwd(), 'client/dist');
+app.use(express.static(clientDist));
+app.get('*', (_req, res) => {
+  res.sendFile(resolve(clientDist, 'index.html'), (error) => {
+    if (error) res.status(404).send('QUIZ TV client is not built yet.');
+  });
+});
 const httpServer = createServer(app);
 const io = new Server(httpServer, { cors: { origin: '*', methods: ['GET','POST'] }, transports: ['websocket','polling'] });
 const rooms = new Map<string, Room>();
