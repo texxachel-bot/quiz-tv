@@ -5,7 +5,7 @@ import { io, Socket } from 'socket.io-client';
 type Player = { id: string; nickname: string; score: number };
 type RoomSnapshot = { code: string; players: Player[] };
 type Ack = { ok: boolean; room?: RoomSnapshot; error?: string };
-type GameState = { started:boolean; question:{category:number;question:number;text:string;answer:string;value:number;firstBuzz:string|null;submittedAnswer:string|null;attempted:string[];endsAt:number}|null; used:string[] };
+type GameState = { started:boolean; finished?:boolean; question:{category:number;question:number;text:string;answer:string;value:number;firstBuzz:string|null;submittedAnswer:string|null;attempted:string[];endsAt:number}|null; used:string[] };
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || window.location.origin.replace(':5173', ':3001');
 const CATEGORIES = [
   { name: 'Наука', questions: [
@@ -152,6 +152,7 @@ export default function App() {
   </section></main>;
   const invite = room ? location.origin + '/join/' + room.code : '';
   const speakWrongAnswer = () => { const spoken = gameState.question?.submittedAnswer || 'Такой версии мы ещё не слышали'; const lines = ['Смелая версия! Но сегодня наука решила поспорить.','Ответ интересный. Жаль, правильный ответ живёт в другой вселенной.','Почти попали… если считать от обратного.','Звучало уверенно! Осталось договориться с правильным ответом.']; const joke = lines[Math.floor(Math.random()*lines.length)] + ' Ваш ответ: ' + spoken; if ('speechSynthesis' in window) { window.speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(joke); utterance.lang='ru-RU'; utterance.rate=0.95; window.speechSynthesis.speak(utterance); } setError(joke); };
+  if (gameStarted && room && gameState.finished) { const best=Math.max(...room.players.map(p=>p.score)); const winners=room.players.filter(p=>p.score===best); return <main className="tv-shell final-shell"><div className="confetti">{Array.from({length:36},(_,i)=><i key={i} style={{left:(i*17)%100+'%',animationDelay:(i%9)*0.18+'s',transform:'rotate('+(i*37)+'deg)'}}/>)}</div><div className="final-card"><div className="eyebrow">ШЕВЧЕНКО LIFE · ИГРА ОКОНЧЕНА</div><div className="trophy">🏆</div><h1>{winners.length===1?'Победитель!':'У нас ничья!'}</h1><h2>{winners.map(p=>p.nickname).join(' и ')}</h2><div className="final-score">{best} баллов</div><div className="final-list">{[...room.players].sort((a,b)=>b.score-a.score).map(p=><div className="player" key={p.id}>{p.nickname}<span>{p.score} баллов</span></div>)}</div><p className="muted">{winners.length>1?'Победу разделили несколько игроков.':'Поздравляем с победой!'}</p></div></main>; }
   if (gameStarted && room) return <main className="tv-shell game-shell">
     <header className="topbar"><div className="brand">ШЕВЧЕНКО <span>life</span></div><div className="connection">КОМНАТА {room.code}</div></header>
     <div className="game-heading"><div className="eyebrow">БОЛЬШАЯ ИГРА</div><h1>{round===0?'Первый круг':'Второй круг'}</h1></div>
