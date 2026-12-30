@@ -304,6 +304,12 @@ io.on('connection', socket => {
     socketRoom.delete(socket.id); const room = rooms.get(code); if (!room) return;
     room.players = room.players.filter(p=>p.id!==socket.id);
     if (room.hostId===socket.id && room.players.length===0) { rooms.delete(code); return; }
+    if (room.game.question?.firstBuzz===socket.id) {
+      room.game.question.firstBuzz=null;
+      room.game.question.submittedAnswer=null;
+      room.game.question.attempted=room.game.question.attempted.filter(id=>id!==socket.id);
+      publishGame(room);
+    }
     if (room.game.auction?.players.includes(socket.id)) {
       const best = Math.max(...room.players.map(p=>p.score));
       const leaders = room.players.filter(p=>p.score===best);
