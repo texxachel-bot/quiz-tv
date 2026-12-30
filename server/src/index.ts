@@ -6,7 +6,7 @@ import { randomInt } from 'node:crypto';
 import { resolve } from 'node:path';
 
 type Player = { id: string; nickname: string; score: number };
-type GameQuestion = { category: number; question: number; text: string; answer: string; value: number; firstBuzz: string | null; attempted: string[]; endsAt: number };
+type GameQuestion = { category: number; question: number; text: string; answer: string; value: number; firstBuzz: string | null; submittedAnswer: string | null; attempted: string[]; endsAt: number };
 type GameState = { started: boolean; question: GameQuestion | null; used: string[] };
 type Room = { code: string; hostId: string; players: Player[]; game: GameState };
 const app = express();
@@ -60,7 +60,7 @@ io.on('connection', socket => {
     if (room.game.question) return ack?.({ok:false,error:'Сначала завершите текущий вопрос.'});
     const key = payload.category + '-' + payload.question;
     if (room.game.used.includes(key)) return ack?.({ok:false,error:'Этот вопрос уже использован.'});
-    room.game.question = {...payload,firstBuzz:null,attempted:[],endsAt:Date.now()+15000};
+    room.game.question = {...payload,firstBuzz:null,submittedAnswer:null,attempted:[],endsAt:Date.now()+15000};
     publishGame(room); ack?.({ok:true});
     setTimeout(() => {
       if (room.game.question && room.game.question.category===payload.category && room.game.question.question===payload.question && !room.game.question.firstBuzz) {
@@ -76,6 +76,15 @@ io.on('connection', socket => {
     if (q.firstBuzz || q.attempted.includes(socket.id)) return ack?.({ok:false,error:'Кнопка сейчас недоступна.'});
     q.firstBuzz=socket.id; publishGame(room); ack?.({ok:true});
   });
+  socket.on('game:answer', (payload: {answer?:string}, ack?: (result:unknown)=>void) => {
+    const code = socketRoom.get(socket.id); const room = code ? rooms.get(code) : undefined;
+    if (!room || !room.game.question) return ack?.({ok:false,error:'Нет активного вопроса.'});
+    const q=room.game.question;
+    if (q.firstBuzz !== socket.id) return ack?.({ok:false,error:'Сейчас не ваша очередь отвечать.'});
+    const answer=String(payload?.answer || '').trim().slice(0,200);
+    if (!answer) return ack?.({ok:false,error:'Введите ответ.'});
+    q.submittedAnswer=answer; publishGame(room); ack?.({ok:true});
+  });
   socket.on('game:judge', (payload: {result:'correct'|'wrong'|'skip'}, ack?: (result:unknown)=>void) => {
     const code = socketRoom.get(socket.id); const room = code ? rooms.get(code) : undefined;
     if (!room || room.hostId !== socket.id || !room.game.question) return ack?.({ok:false,error:'Нет активного вопроса.'});
@@ -87,7 +96,7 @@ io.on('connection', socket => {
     if (payload.result==='correct') {
       player.score += q.value; room.game.used.push(q.category+'-'+q.question); room.game.question=null;
     } else {
-      player.score -= q.value; q.attempted.push(player.id); q.firstBuzz=null;
+      player.score -= q.value; q.attempted.push(player.id); q.firstBuzz=null; q.submittedAnswer=null;
       if (q.attempted.length>=room.players.length) { room.game.used.push(q.category+'-'+q.question); room.game.question=null; }
     }
     publish(room); publishGame(room); ack?.({ok:true});
