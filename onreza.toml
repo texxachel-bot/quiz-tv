@@ -1,4 +1,5 @@
 [deploy]
 compute = "process"
 runtime = "node"
-entry = "server/dist/index.js"
+app = "quiz-tv-server"
+entry = "dist/index.js"
