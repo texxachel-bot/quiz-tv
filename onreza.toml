@@ -1,0 +1,4 @@
+[deploy]
+compute = "process"
+runtime = "node"
+entry = "server/dist/index.js"
