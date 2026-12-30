@@ -123,7 +123,7 @@ io.on('connection', socket => {
     const code = socketRoom.get(socket.id); const room = code ? rooms.get(code) : undefined;
     if (!room || !room.game.started || !room.game.question) return ack?.({ok:false,error:'Сейчас нет открытого вопроса.'});
     const q=room.game.question; const player=room.players.find(p=>p.id===socket.id);
-    if (!player && room.hostId !== socket.id) return ack?.({ok:false,error:'Игрок не найден.'});
+    if (!player) return ack?.({ok:false,error:'Только игроки могут нажимать «Знаю».'});
     if (q.firstBuzz || q.attempted.includes(socket.id)) return ack?.({ok:false,error:'Кнопка сейчас недоступна.'});
     q.firstBuzz=socket.id; publishGame(room); ack?.({ok:true});
   });
