@@ -218,6 +218,13 @@ io.on('connection', socket => {
     if (!room || room.hostId!==socket.id || !room.music.started) return ack?.({ok:false,error:'Только организатор может открыть ответ.'});
     room.music.active=false; room.music.revealed=true; publishMusic(room); ack?.({ok:true});
   });
+  socket.on('music:finish', (ack?: (result:unknown)=>void) => {
+    const code=socketRoom.get(socket.id); const room=code?rooms.get(code):undefined;
+    if (!room || room.hostId!==socket.id || room.gameMode!=='music') return ack?.({ok:false,error:'Только организатор может завершить игру.'});
+    room.music.active=false; room.music.finished=true; room.music.revealed=true;
+    room.game.started=true; room.game.finished=true;
+    publishMusic(room); publishGame(room); ack?.({ok:true});
+  });
   socket.on('disconnect', () => {
     const code = socketRoom.get(socket.id); if (!code) return;
     socketRoom.delete(socket.id); const room = rooms.get(code); if (!room) return;
