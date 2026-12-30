@@ -3,7 +3,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { io, Socket } from 'socket.io-client';
 
 type Player = { id: string; nickname: string; score: number };
-type RoomSnapshot = { code: string; players: Player[] };
+type RoomSnapshot = { code: string; players: Player[]; gameMode?: 'quiz' | 'music' };
 type Ack = { ok: boolean; room?: RoomSnapshot; error?: string };
 type AuctionState = { players:string[]; passed:string[]; currentTurn:string; currentBid:number; highestBidder:string|null };
 type GameState = { started:boolean; finished?:boolean; question:{category:number;question:number;text:string;answer:string;value:number;firstBuzz:string|null;submittedAnswer:string|null;attempted:string[];endsAt:number}|null; used:string[]; auction:AuctionState|null };
@@ -75,6 +75,7 @@ const CATEGORIES = [
 export default function App() {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
+  const [selectedMode, setSelectedMode] = useState<'quiz' | 'music'>('quiz');
   const [nickname, setNickname] = useState('');
   const [answerText, setAnswerText] = useState('');
   const [listening, setListening] = useState(false);
@@ -128,7 +129,7 @@ export default function App() {
   const create = () => {
     if (!socket?.connected || busy) return;
     setBusy(true); setError('');
-    socket.emit('room:create', (r: Ack) => {
+    socket.emit('room:create', { gameMode: selectedMode }, (r: Ack) => {
       setBusy(false);
       if (!r.ok || !r.room) setError(r.error || 'Не удалось создать комнату');
       else setRoom(r.room);
@@ -166,7 +167,7 @@ export default function App() {
   return <main className="tv-shell">
     <header className="topbar"><div className="brand">ШЕВЧЕНКО <span>life</span></div><div className="connection">{status}</div></header>
     <section className="hero"><div className="eyebrow">ВИКТОРИНА ДЛЯ ДРУЗЕЙ И СЕМЬИ</div><h1>Проверь, кто здесь<br/><span>самый эрудированный</span></h1><p className="muted">Подключите телефоны и играйте вместе на большом экране.</p></section>
-    {!room ? <section className="panel create-panel"><div className="qr-placeholder">?</div><div><h2>Создайте игровую комнату</h2><p className="muted">После создания появится QR-код для подключения игроков.</p><button disabled={!socket?.connected || busy} onClick={create}>{busy ? 'Создаём…' : 'Создать комнату'}</button>{error && <p className="error">{error}</p>}</div></section> :
+    {!room ? <section className="panel create-panel"><div className="qr-placeholder">?</div><div><h2>Выберите игру</h2><div className="mode-picker"><button className={selectedMode==='quiz'?'mode-option active':'mode-option'} onClick={()=>setSelectedMode('quiz')}>Викторина</button><button className={selectedMode==='music'?'mode-option active':'mode-option'} onClick={()=>setSelectedMode('music')}>Угадай мелодию</button></div><p className="muted">{selectedMode==='quiz'?'Вопросы, ответы и соревнование на знания.':'Музыкальный режим готовится. Скоро можно будет загружать свои аудиофрагменты.'}</p><button disabled={!socket?.connected || busy || selectedMode==='music'} onClick={create}>{busy ? 'Создаём…' : 'Создать комнату'}</button>{error && <p className="error">{error}</p>}</div></section> :
       <section className="lobby"><div className="panel invite-panel"><div><div className="eyebrow">КОД КОМНАТЫ</div><div className="room-code">{room.code}</div><p className="muted">Наведите камеру телефона на QR-код</p></div><div className="qr-card"><QRCodeSVG value={invite} size={190} level="M"/></div><div className="invite-link">{invite}</div></div>
       <div className="panel players-panel"><div className="players-heading"><div><div className="eyebrow">ИГРОВОЕ ТАБЛО</div><h2>Участники и счёт</h2></div><div className="player-count">{room.players.length}/10</div></div>
       {room.players.length === 0 ? <div className="empty-state">Пока никто не подключился. Отсканируйте QR-код телефоном.</div> : <div className="player-grid">{room.players.map((p,i)=><div className="player-card" key={p.id}><div className="player-name"><span className="player-number">{i+1}</span>{p.nickname}</div><div className="player-score"><strong>{p.score ?? 0}</strong><span>баллов</span></div></div>)}</div>}
