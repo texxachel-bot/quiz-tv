@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 type Player = { id: string; nickname: string; score: number };
 type GameQuestion = { category: number; question: number; text: string; answer: string; value: number; firstBuzz: string | null; submittedAnswer: string | null; attempted: string[]; endsAt: number };
-type GameState = { started: boolean; question: GameQuestion | null; used: string[] };
+type GameState = { started: boolean; finished: boolean; question: GameQuestion | null; used: string[] };
 type Room = { code: string; hostId: string; players: Player[]; game: GameState };
 const app = express();
 app.use(cors());
@@ -34,7 +34,7 @@ function publishGame(room: Room) { io.to(room.code).emit('game:state', room.game
 io.on('connection', socket => {
   socket.on('room:create', (ack?: (result: unknown)=>void) => {
     let code = makeCode(); while (rooms.has(code)) code = makeCode();
-    const room: Room = { code, hostId: socket.id, players: [], game: { started: false, question: null, used: [] } };
+    const room: Room = { code, hostId: socket.id, players: [], game: { started: false, finished: false, question: null, used: [] } };
     rooms.set(code, room); socket.join(code); socketRoom.set(socket.id, code);
     ack?.({ok:true, room:snapshot(room)});
   });
@@ -53,7 +53,7 @@ io.on('connection', socket => {
     const code = socketRoom.get(socket.id); const room = code ? rooms.get(code) : undefined;
     if (!room || room.hostId !== socket.id) return ack?.({ok:false,error:'Только организатор может начать игру.'});
     if (room.players.length < 2) return ack?.({ok:false,error:'Нужно минимум 2 игрока.'});
-    room.game.started = true; publishGame(room); ack?.({ok:true});
+    room.game.started = true; room.game.finished = false; publishGame(room); ack?.({ok:true});
   });
   socket.on('game:open', (payload: {category:number;question:number;text:string;answer:string;value:number}, ack?: (result:unknown)=>void) => {
     const code = socketRoom.get(socket.id); const room = code ? rooms.get(code) : undefined;
@@ -65,7 +65,7 @@ io.on('connection', socket => {
     publishGame(room); ack?.({ok:true});
     setTimeout(() => {
       if (room.game.question && room.game.question.category===payload.category && room.game.question.question===payload.question && !room.game.question.firstBuzz) {
-        room.game.used.push(key); room.game.question=null; publishGame(room);
+        room.game.used.push(key); room.game.question=null; if(room.game.used.length>=50) room.game.finished=true; publishGame(room);
       }
     },15000);
   });
@@ -90,15 +90,15 @@ io.on('connection', socket => {
     const code = socketRoom.get(socket.id); const room = code ? rooms.get(code) : undefined;
     if (!room || room.hostId !== socket.id || !room.game.question) return ack?.({ok:false,error:'Нет активного вопроса.'});
     const q=room.game.question;
-    if (payload.result==='skip') { room.game.used.push(q.category+'-'+q.question); room.game.question=null; publishGame(room); publish(room); return ack?.({ok:true}); }
+    if (payload.result==='skip') { room.game.used.push(q.category+'-'+q.question); room.game.question=null; if(room.game.used.length>=50) room.game.finished=true; publishGame(room); publish(room); return ack?.({ok:true}); }
     if (!q.firstBuzz) return ack?.({ok:false,error:'Пока никто не нажал «Знаю».'});
     const player=room.players.find(p=>p.id===q.firstBuzz);
     if (!player && q.firstBuzz !== room.hostId) { q.firstBuzz=null; publishGame(room); return ack?.({ok:false,error:'Игрок отключился.'}); }
     if (payload.result==='correct') {
-      if (player) player.score += q.value; room.game.used.push(q.category+'-'+q.question); room.game.question=null;
+      if (player) player.score += q.value; room.game.used.push(q.category+'-'+q.question); room.game.question=null; if(room.game.used.length>=50) room.game.finished=true;
     } else {
       if (player) player.score -= q.value; q.attempted.push(q.firstBuzz); q.firstBuzz=null; q.submittedAnswer=null;
-      if (room.players.every(p=>q.attempted.includes(p.id))) { room.game.used.push(q.category+'-'+q.question); room.game.question=null; }
+      if (room.players.every(p=>q.attempted.includes(p.id))) { room.game.used.push(q.category+'-'+q.question); room.game.question=null; if(room.game.used.length>=50) room.game.finished=true; }
     }
     publish(room); publishGame(room); ack?.({ok:true});
   });
