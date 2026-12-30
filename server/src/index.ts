@@ -73,7 +73,7 @@ io.on('connection', socket => {
     const code = socketRoom.get(socket.id); const room = code ? rooms.get(code) : undefined;
     if (!room || !room.game.started || !room.game.question) return ack?.({ok:false,error:'Сейчас нет открытого вопроса.'});
     const q=room.game.question; const player=room.players.find(p=>p.id===socket.id);
-    if (!player) return ack?.({ok:false,error:'Игрок не найден.'});
+    if (!player && room.hostId !== socket.id) return ack?.({ok:false,error:'Игрок не найден.'});
     if (q.firstBuzz || q.attempted.includes(socket.id)) return ack?.({ok:false,error:'Кнопка сейчас недоступна.'});
     q.firstBuzz=socket.id; publishGame(room); ack?.({ok:true});
   });
@@ -93,12 +93,12 @@ io.on('connection', socket => {
     if (payload.result==='skip') { room.game.used.push(q.category+'-'+q.question); room.game.question=null; publishGame(room); publish(room); return ack?.({ok:true}); }
     if (!q.firstBuzz) return ack?.({ok:false,error:'Пока никто не нажал «Знаю».'});
     const player=room.players.find(p=>p.id===q.firstBuzz);
-    if (!player) { q.firstBuzz=null; publishGame(room); return ack?.({ok:false,error:'Игрок отключился.'}); }
+    if (!player && q.firstBuzz !== room.hostId) { q.firstBuzz=null; publishGame(room); return ack?.({ok:false,error:'Игрок отключился.'}); }
     if (payload.result==='correct') {
-      player.score += q.value; room.game.used.push(q.category+'-'+q.question); room.game.question=null;
+      if (player) player.score += q.value; room.game.used.push(q.category+'-'+q.question); room.game.question=null;
     } else {
       player.score -= q.value; q.attempted.push(player.id); q.firstBuzz=null; q.submittedAnswer=null;
-      if (q.attempted.length>=room.players.length) { room.game.used.push(q.category+'-'+q.question); room.game.question=null; }
+      if (room.players.every(p=>q.attempted.includes(p.id))) { room.game.used.push(q.category+'-'+q.question); room.game.question=null; }
     }
     publish(room); publishGame(room); ack?.({ok:true});
   });
