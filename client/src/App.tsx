@@ -43,6 +43,32 @@ const CATEGORIES = [
     {value:400,text:'Как называется самое быстрое наземное животное?',answer:'Гепард'},
     {value:500,text:'Какой металл жидкий при комнатной температуре?',answer:'Ртуть'}
   ]}
+,
+    {value:100,text:"Какая звезда находится ближе всего к Земле?",answer:"Солнце"},
+    {value:200,text:"Как называется прибор для измерения температуры?",answer:"Термометр"},
+    {value:300,text:"Сколько камер у сердца человека?",answer:"Четыре"},
+    {value:400,text:"Как называется наука о грибах?",answer:"Микология"},
+    {value:500,text:"Какой газ составляет большую часть атмосферы Земли?",answer:"Азот"},
+    {value:100,text:"В какой стране находится Великая Китайская стена?",answer:"Китай"},
+    {value:200,text:"Как звали первого российского императора?",answer:"Пётр Первый"},
+    {value:300,text:"Какой город был столицей Византийской империи?",answer:"Константинополь"},
+    {value:400,text:"Кто написал роман «Война и мир»?",answer:"Лев Толстой"},
+    {value:500,text:"В каком году началась Первая мировая война?",answer:"1914"},
+    {value:100,text:"На каком материке расположена пустыня Сахара?",answer:"Африка"},
+    {value:200,text:"Как называется самая высокая гора Африки?",answer:"Килиманджаро"},
+    {value:300,text:"Какой пролив разделяет Европу и Африку?",answer:"Гибралтарский"},
+    {value:400,text:"Столица Канады?",answer:"Оттава"},
+    {value:500,text:"Какое государство имеет наибольшее число часовых поясов с учётом заморских территорий?",answer:"Франция"},
+    {value:100,text:"Как зовут волшебника из книг о Гарри Поттере с именем Альбус?",answer:"Дамблдор"},
+    {value:200,text:"Какой инструмент имеет клавиши, педали и струны?",answer:"Фортепиано"},
+    {value:300,text:"Кто исполнил песню «Billie Jean»?",answer:"Майкл Джексон"},
+    {value:400,text:"Как называется премия Американской киноакадемии?",answer:"Оскар"},
+    {value:500,text:"Какой художник написал картину «Звёздная ночь»?",answer:"Винсент ван Гог"},
+    {value:100,text:"Сколько минут в одном часе?",answer:"60"},
+    {value:200,text:"Как называется детёныш лошади?",answer:"Жеребёнок"},
+    {value:300,text:"Какой орган человека отвечает за перекачивание крови?",answer:"Сердце"},
+    {value:400,text:"Сколько граней у стандартного кубика?",answer:"Шесть"},
+    {value:500,text:"Как называется самая твёрдая природная форма углерода?",answer:"Алмаз"}
 ];
 
 export default function App() {
@@ -60,6 +86,7 @@ export default function App() {
   const [selected, setSelected] = useState<{category:number;question:number}|null>(null);
   const [revealed, setRevealed] = useState(false);
   const [used, setUsed] = useState<string[]>([]);
+  const [round, setRound] = useState(0);
   const [gameState, setGameState] = useState<GameState>({started:false,question:null,used:[]});
   const code = useMemo(() => {
     const m = location.pathname.match(/^\/join\/([A-Z0-9]+)$/i);
@@ -73,7 +100,7 @@ export default function App() {
     s.on('disconnect', () => setStatus('Связь потеряна. Переподключаемся…'));
     s.on('connect_error', () => setStatus('Не удалось подключиться к серверу'));
     s.on('room:players', setRoom);
-    s.on('game:state', (g:GameState) => { setGameState(g); if (!g.question || !g.question.firstBuzz) setAnswerText(''); setGameStarted(g.started); setUsed(g.used || []); if (!g.question) setSelected(null); else setSelected({category:g.question.category,question:g.question.question}); });
+    s.on('game:state', (g:GameState) => { setGameState(g); if (!g.question || !g.question.firstBuzz) setAnswerText(''); setGameStarted(g.started); setUsed(g.used || []); setRound((g.used || []).length >= 25 ? 1 : 0); if (!g.question) setSelected(null); else setSelected({category:g.question.category,question:g.question.question}); });
     return () => { s.disconnect(); };
   }, []);
   const toggleVoiceInput = () => {
@@ -127,9 +154,9 @@ export default function App() {
   const speakWrongAnswer = () => { const spoken = gameState.question?.submittedAnswer || 'Такой версии мы ещё не слышали'; const lines = ['Смелая версия! Но сегодня наука решила поспорить.','Ответ интересный. Жаль, правильный ответ живёт в другой вселенной.','Почти попали… если считать от обратного.','Звучало уверенно! Осталось договориться с правильным ответом.']; const joke = lines[Math.floor(Math.random()*lines.length)] + ' Ваш ответ: ' + spoken; if ('speechSynthesis' in window) { window.speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(joke); utterance.lang='ru-RU'; utterance.rate=0.95; window.speechSynthesis.speak(utterance); } setError(joke); };
   if (gameStarted && room) return <main className="tv-shell game-shell">
     <header className="topbar"><div className="brand">ШЕВЧЕНКО <span>life</span></div><div className="connection">КОМНАТА {room.code}</div></header>
-    <div className="game-heading"><div className="eyebrow">БОЛЬШАЯ ИГРА</div><h1>Выбирайте вопрос</h1></div>
+    <div className="game-heading"><div className="eyebrow">БОЛЬШАЯ ИГРА</div><h1>{round===0?'Первый круг':'Второй круг'}</h1></div>
     <section className="score-strip">{room.players.map((p,i)=><div className="score-chip" key={p.id}><span>{i+1}. {p.nickname}</span><b>{p.score ?? 0}</b></div>)}</section>
-    <section className="game-board">{CATEGORIES.map((cat,ci)=><div className="category-column" key={cat.name}><div className="category-title">{cat.name}</div>{cat.questions.map((q,qi)=>{const key=ci+'-'+qi;return <button className="question-cell" key={key} disabled={used.includes(key)} onClick={()=>{setSelected({category:ci,question:qi});setRevealed(false);socket?.emit('game:open',{category:ci,question:qi,text:q.text,answer:q.answer,value:q.value},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось открыть вопрос');});}}>{used.includes(key)?'—':q.value}</button>;})}</div>)}</section>
+    <section className="game-board">{CATEGORIES.map((cat,ci)=><div className="category-column" key={cat.name}><div className="category-title">{cat.name}</div>{cat.questions.slice(round*5,round*5+5).map((q,qi)=>{const actualQi=qi+round*5;const key=ci+'-'+actualQi;return <button className="question-cell" key={key} disabled={used.includes(key)} onClick={()=>{setSelected({category:ci,question:actualQi});setRevealed(false);socket?.emit('game:open',{category:ci,question:actualQi,text:cat.questions[actualQi].text,answer:cat.questions[actualQi].answer,value:q.value},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось открыть вопрос');});}}>{used.includes(key)?'—':q.value}</button>;})}</div>)}</section>
     {selected && <div className="question-overlay"><section className="question-card"><div className="eyebrow">{CATEGORIES[selected.category].name} · {CATEGORIES[selected.category].questions[selected.question].value} БАЛЛОВ</div><h2>{CATEGORIES[selected.category].questions[selected.question].text}</h2>{gameState.question?.firstBuzz ? <div className="answer-reveal"><div>Отвечает: {gameState.question.firstBuzz===socket?.id ? 'Ведущий' : room.players.find(p=>p.id===gameState.question?.firstBuzz)?.nickname || 'Игрок'}</div>{gameState.question.submittedAnswer ? <div className="submitted-answer">Ответ: {gameState.question.submittedAnswer}</div> : gameState.question.firstBuzz===socket?.id ? <><textarea className="answer-input" value={hostAnswerText} onChange={e=>setHostAnswerText(e.target.value)} placeholder="Ответ ведущего…"/><button onClick={()=>socket?.emit('game:answer',{answer:hostAnswerText},(r:Ack)=>{if(!r.ok)setError(r.error||'Ошибка отправки');})}>Отправить ответ</button></> : <div className="muted">Игрок вводит ответ на телефоне…</div>}</div> : <><div className="muted">Ожидаем нажатия «Знаю» · 15 секунд</div><button className="secondary-button" onClick={()=>socket?.emit('game:buzz')}>ЗНАЮ — ВЕДУЩИЙ</button></>}<div className="question-actions"><button onClick={()=>setRevealed(true)}>Показать ответ</button>{revealed && <div className="answer-reveal">Правильный ответ: {CATEGORIES[selected.category].questions[selected.question].answer}</div>}{gameState.question?.firstBuzz && <><button onClick={()=>socket?.emit('game:judge',{result:'correct'})}>Верно · начислить баллы</button><button className="secondary-button" onClick={()=>{speakWrongAnswer();socket?.emit('game:judge',{result:'wrong'});setHostAnswerText('');}}>Неверно · перехват</button></>}<button className="secondary-button" onClick={()=>socket?.emit('game:judge',{result:'skip'})}>Пропустить вопрос</button></div></section></div>}
     <footer>Шевченко life · Игровое поле</footer>
   </main>;
