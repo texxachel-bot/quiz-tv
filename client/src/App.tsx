@@ -85,6 +85,8 @@ const MUSIC_LIBRARY: Record<string, MusicTrack[]> = {
     {title:'Турецкий марш',artist:'Вольфганг Амадей Моцарт',slug:'turkish-march'},
     {title:'Весна (Времена года)',artist:'Антонио Вивальди',slug:'spring'},
     {title:'Хабанера (Кармен)',artist:'Жорж Бизе',slug:'habanera'},
+    {title:'Маленькая ночная серенада',artist:'Вольфганг Амадей Моцарт',slug:'eine-kleine-nachtmusik'},
+    {title:'Менуэт соль мажор',artist:'Кристиан Петцольд',slug:'minuet-in-g'},
     {title:'Пятая симфония — начало',artist:'Людвиг ван Бетховен',slug:'beethovens-fifth'}
   ],
   'Детские и семейные': [
@@ -97,7 +99,9 @@ const MUSIC_LIBRARY: Record<string, MusicTrack[]> = {
     {title:'Паучок',artist:'Народная песенка',slug:'itsy-bitsy-spider'},
     {title:'Этот старик',artist:'Английская народная песня',slug:'this-old-man'},
     {title:'Лёгкая лодка (Lightly Row)',artist:'Немецкая народная песня',slug:'lightly-row'},
-    {title:'Французская лунная песенка',artist:'Народная мелодия',slug:'au-clair-de-la-lune'}
+    {title:'Французская лунная песенка',artist:'Народная мелодия',slug:'au-clair-de-la-lune'},
+    {title:'Поп идёт за лаской',artist:'Английская народная песня',slug:'pop-goes-the-weasel'},
+    {title:'Сакура',artist:'Японская народная мелодия',slug:'sakura-sakura'}
   ],
   'Знакомые мелодии': [
     {title:'К Элизе',artist:'Людвиг ван Бетховен',slug:'fur-elise'},
@@ -114,7 +118,11 @@ const MUSIC_LIBRARY: Record<string, MusicTrack[]> = {
     {title:'О, Сюзанна',artist:'Стивен Фостер',slug:'oh-susanna'},
     {title:'Когда святые маршируют',artist:'Американская народная песня',slug:'when-the-saints-go-marching-in'},
     {title:'Клементина',artist:'Перси Монтроуз',slug:'oh-my-darling-clementine'},
-    {title:'Лавандовый синий',artist:'Английская народная песня',slug:'lavenders-blue'}
+    {title:'Лавандовый синий',artist:'Английская народная песня',slug:'lavenders-blue'},
+    {title:'Старое доброе время',artist:'Шотландская народная песня',slug:'auld-lang-syne'},
+    {title:'Колыбельная Брамса',artist:'Иоганнес Брамс',slug:'brahms-lullaby'},
+    {title:'Моя Бонни над океаном',artist:'Шотландская народная песня',slug:'my-bonnie-lies-over-the-ocean'},
+    {title:'Боже, храни короля',artist:'Традиционная мелодия',slug:'god-save-the-king'}
   ],
   'Праздничные и народные': [
     {title:'Jingle Bells',artist:'Джеймс Лорд Пьерпонт',slug:'jingle-bells'},
