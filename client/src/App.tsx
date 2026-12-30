@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { io, Socket } from 'socket.io-client';
 import Soundfont from 'soundfont-player';
+import { Midi } from '@tonejs/midi';
 
 type Player = { id: string; nickname: string; score: number };
 type RoomSnapshot = { code: string; players: Player[]; gameMode?: 'quiz' | 'music' };
@@ -143,37 +144,16 @@ type MidiNote = { pitch:number; start:number; duration:number; velocity:number; 
 const GM_INSTRUMENTS = 'acoustic_grand_piano bright_acoustic_piano electric_grand_piano honkytonk_piano electric_piano_1 electric_piano_2 harpsichord clavinet celesta glockenspiel music_box vibraphone marimba xylophone tubular_bells dulcimer drawbar_organ percussive_organ rock_organ church_organ reed_organ accordion harmonica tango_accordion acoustic_guitar_nylon acoustic_guitar_steel electric_guitar_jazz electric_guitar_clean electric_guitar_muted overdriven_guitar distortion_guitar guitar_harmonics acoustic_bass electric_bass_finger electric_bass_pick fretless_bass slap_bass_1 slap_bass_2 synth_bass_1 synth_bass_2 violin viola cello contrabass tremolo_strings pizzicato_strings orchestral_harp timpani string_ensemble_1 string_ensemble_2 synthstrings_1 synthstrings_2 choir_aahs voice_oohs synth_choir orchestra_hit trumpet trombone tuba muted_trumpet french_horn brass_section synthbrass_1 synthbrass_2 soprano_sax alto_sax tenor_sax baritone_sax oboe english_horn bassoon clarinet piccolo flute recorder pan_flute blown_bottle shakuhachi whistle ocarina lead_1_square lead_2_sawtooth lead_3_calliope lead_4_chiff lead_5_charang lead_6_voice lead_7_fifths lead_8_bass_and_lead pad_1_new_age pad_2_warm pad_3_polysynth pad_4_choir pad_5_bowed pad_6_metallic pad_7_halo pad_8_sweep fx_1_rain fx_2_soundtrack fx_3_crystal fx_4_atmosphere fx_5_brightness fx_6_goblins fx_7_echoes fx_8_scifi sitar banjo shamisen koto kalimba bag_pipe fiddle shanai tinklebell agogo steel_drums woodblock taiko_drum melodic_tom synth_drum reverse_cymbal guitar_fret_noise breath_noise seashore bird_tweet telephone_ring helicopter applause gunshot'.split(' ');
 const soundfontCache = new Map<number, Promise<{play:(note:number,when?:number,options?:{duration?:number;gain?:number})=>AudioBufferSourceNode}>>();
 function readMidiNotes(buffer:ArrayBuffer): MidiNote[] {
-  const b=new Uint8Array(buffer); let p=0;
-  const u32=()=>{const v=(b[p]*0x1000000)+(b[p+1]<<16)+(b[p+2]<<8)+b[p+3];p+=4;return v>>>0;};
-  const u16=()=>{const v=(b[p]<<8)|b[p+1];p+=2;return v;};
-  const str=(n:number)=>{let s='';for(let i=0;i<n;i++)s+=String.fromCharCode(b[p++]);return s;};
-  if(str(4)!=='MThd') throw new Error('Неверный MIDI-файл');
-  const headerLen=u32(); const format=u16(); const tracks=u16(); const division=u16(); p=8+headerLen;
-  if(!division || division&0x8000) throw new Error('Неподдерживаемый формат MIDI');
-  const notes:MidiNote[]=[];
-  for(let t=0;t<tracks && p<b.length;t++){
-    if(str(4)!=='MTrk') throw new Error('Повреждён MIDI-трек');
-    const len=u32(), end=p+len; let tick=0, tempo=500000, running=0, seconds=0, lastTick=0;
-    const active=new Map<string,{pitch:number;start:number;velocity:number;instrument:number}>();
-     const programs=new Map<number,number>();
-    const variable=()=>{let v=0,c=0;do{c=b[p++];v=(v<<7)|(c&127);}while(c&128&&p<end);return v;};
-    while(p<end){
-      const delta=variable(); tick+=delta; seconds+=(tick-lastTick)*tempo/1000000/division; lastTick=tick;
-      let status=b[p++];
-      if(status<0x80){p--;status=running;} else if(status<0xf0) running=status;
-      if(status===0xff){const type=b[p++],n=variable();if(type===0x51&&n===3)tempo=(b[p]<<16)|(b[p+1]<<8)|b[p+2];p+=n;continue;}
-      if(status===0xf0||status===0xf7){const n=variable();p+=n;continue;}
-      const kind=status&0xf0,channel=status&15,a=b[p++],c=(kind===0xc0||kind===0xd0)?0:b[p++];
-      if(kind===0xc0){programs.set(channel,a);}
-       else if(kind===0x90&&c>0){active.set(channel+':'+a,{pitch:a,start:seconds,velocity:c,instrument:programs.get(channel)??0});}
-      else if(kind===0x80||(kind===0x90&&c===0)){const key=channel+':'+a,old=active.get(key);if(old){notes.push({pitch:old.pitch,start:old.start,duration:Math.max(.06,seconds-old.start),velocity:old.velocity,instrument:old.instrument});active.delete(key);}}
-    }
-    for(const old of active.values())notes.push({pitch:old.pitch,start:old.start,duration:.18,velocity:old.velocity,instrument:old.instrument});
-    p=end;
-  }
+  const midi = new Midi(buffer);
+  const notes = midi.tracks.flatMap(track => track.notes.map(note => ({
+    pitch: note.midi,
+    start: note.time,
+    duration: Math.max(0.06, note.duration),
+    velocity: Math.max(1, Math.min(127, Math.round(note.velocity * 127))),
+    instrument: track.instrument.number ?? 0
+  })));
   return notes.sort((a,b)=>a.start-b.start);
 }
-
 export default function App() {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
@@ -261,14 +241,14 @@ export default function App() {
       const Ctx=window.AudioContext || (window as any).webkitAudioContext;
       const ctx=audioContextRef.current || new Ctx(); audioContextRef.current=ctx;
       await ctx.resume();
-      const startAt=ctx.currentTime+0.18, clipSeconds=8;
+      const startAt=ctx.currentTime+0.18, clipSeconds=10;
       const playable=notes.filter(n=>n.start<clipSeconds);
       const programs=[...new Set(playable.map(n=>n.instrument))];
       const loaded=await Promise.all(programs.map(async program=>{
         let cached=soundfontCache.get(program);
         if(!cached){
           const name=GM_INSTRUMENTS[program] || 'acoustic_grand_piano';
-          cached=Soundfont.instrument(ctx,name,{soundfont:'FluidR3_GM'});
+          cached=Soundfont.instrument(ctx,name,{soundfont:'MusyngKite'});
           soundfontCache.set(program,cached);
         }
         return [program,await cached] as const;
@@ -323,7 +303,7 @@ export default function App() {
       {musicState.firstBuzz && <div className="submitted-answer"><div>{room.players.find(p=>p.id===musicState.firstBuzz)?.nickname} отвечает</div>{musicState.submittedAnswer || 'Игрок вводит ответ на телефоне…'}</div>}
       {musicState.revealed && <div className="answer-reveal">{musicState.title}{musicState.artist ? ' — '+musicState.artist : ''}</div>}
       <div className="muted">Мелодия: {musicTracks[activeTrackIndex]?.title || 'не выбрана'}</div>
-      <div className="question-actions"><button disabled={!musicTracks.length} onClick={playMusicTrack}>Сыграть ноты · 8 секунд</button>
+      <div className="question-actions"><button disabled={!musicTracks.length} onClick={playMusicTrack}>Сыграть фрагмент · 10 секунд</button>
         {musicState.firstBuzz && musicState.submittedAnswer && <><button onClick={()=>socket?.emit('music:judge',{result:'correct'},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось принять ответ');})}>Верно · +100</button><button className="secondary-button" onClick={()=>socket?.emit('music:judge',{result:'wrong'},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось отклонить ответ');})}>Неверно · −50</button></>}
         <button className="secondary-button" onClick={()=>socket?.emit('music:reveal',(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось открыть ответ');})}>Показать ответ</button>
         <button className="secondary-button" disabled={activeTrackIndex>=musicTracks.length-1} onClick={nextMusicTrack}>Следующий фрагмент</button><button className="secondary-button" onClick={()=>socket?.emit('music:finish',(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось завершить игру');})}>Завершить игру</button></div>
