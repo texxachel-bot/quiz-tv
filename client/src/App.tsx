@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { io, Socket } from 'socket.io-client';
+import Soundfont from 'soundfont-player';
 
 type Player = { id: string; nickname: string; score: number };
 type RoomSnapshot = { code: string; players: Player[]; gameMode?: 'quiz' | 'music' };
@@ -138,7 +139,9 @@ const MUSIC_LIBRARY: Record<string, MusicTrack[]> = {
 MUSIC_LIBRARY['Смешанная подборка'] = [...MUSIC_LIBRARY['Кино и мультфильмы'], ...MUSIC_LIBRARY['Детские и семейные'], ...MUSIC_LIBRARY['Знакомые мелодии'], ...MUSIC_LIBRARY['Праздничные и народные']];
 
 
-type MidiNote = { pitch:number; start:number; duration:number; velocity:number };
+type MidiNote = { pitch:number; start:number; duration:number; velocity:number; instrument:number };
+const GM_INSTRUMENTS = 'acoustic_grand_piano bright_acoustic_piano electric_grand_piano honkytonk_piano electric_piano_1 electric_piano_2 harpsichord clavinet celesta glockenspiel music_box vibraphone marimba xylophone tubular_bells dulcimer drawbar_organ percussive_organ rock_organ church_organ reed_organ accordion harmonica tango_accordion acoustic_guitar_nylon acoustic_guitar_steel electric_guitar_jazz electric_guitar_clean electric_guitar_muted overdriven_guitar distortion_guitar guitar_harmonics acoustic_bass electric_bass_finger electric_bass_pick fretless_bass slap_bass_1 slap_bass_2 synth_bass_1 synth_bass_2 violin viola cello contrabass tremolo_strings pizzicato_strings orchestral_harp timpani string_ensemble_1 string_ensemble_2 synthstrings_1 synthstrings_2 choir_aahs voice_oohs synth_choir orchestra_hit trumpet trombone tuba muted_trumpet french_horn brass_section synthbrass_1 synthbrass_2 soprano_sax alto_sax tenor_sax baritone_sax oboe english_horn bassoon clarinet piccolo flute recorder pan_flute blown_bottle shakuhachi whistle ocarina lead_1_square lead_2_sawtooth lead_3_calliope lead_4_chiff lead_5_charang lead_6_voice lead_7_fifths lead_8_bass_and_lead pad_1_new_age pad_2_warm pad_3_polysynth pad_4_choir pad_5_bowed pad_6_metallic pad_7_halo pad_8_sweep fx_1_rain fx_2_soundtrack fx_3_crystal fx_4_atmosphere fx_5_brightness fx_6_goblins fx_7_echoes fx_8_scifi sitar banjo shamisen koto kalimba bag_pipe fiddle shanai tinklebell agogo steel_drums woodblock taiko_drum melodic_tom synth_drum reverse_cymbal guitar_fret_noise breath_noise seashore bird_tweet telephone_ring helicopter applause gunshot'.split(' ');
+const soundfontCache = new Map<number, Promise<{play:(note:number,when?:number,options?:{duration?:number;gain?:number})=>AudioBufferSourceNode}>>();
 function readMidiNotes(buffer:ArrayBuffer): MidiNote[] {
   const b=new Uint8Array(buffer); let p=0;
   const u32=()=>{const v=(b[p]*0x1000000)+(b[p+1]<<16)+(b[p+2]<<8)+b[p+3];p+=4;return v>>>0;};
@@ -160,10 +163,11 @@ function readMidiNotes(buffer:ArrayBuffer): MidiNote[] {
       if(status===0xff){const type=b[p++],n=variable();if(type===0x51&&n===3)tempo=(b[p]<<16)|(b[p+1]<<8)|b[p+2];p+=n;continue;}
       if(status===0xf0||status===0xf7){const n=variable();p+=n;continue;}
       const kind=status&0xf0,channel=status&15,a=b[p++],c=(kind===0xc0||kind===0xd0)?0:b[p++];
-      if(kind===0x90&&c>0){active.set(channel+':'+a,{pitch:a,start:seconds,velocity:c});}
-      else if(kind===0x80||(kind===0x90&&c===0)){const key=channel+':'+a,old=active.get(key);if(old){notes.push({pitch:old.pitch,start:old.start,duration:Math.max(.06,seconds-old.start),velocity:old.velocity});active.delete(key);}}
+      if(kind===0xc0){programs.set(channel,a);}
+       else if(kind===0x90&&c>0){active.set(channel+':'+a,{pitch:a,start:seconds,velocity:c,instrument:programs.get(channel)??0});}
+      else if(kind===0x80||(kind===0x90&&c===0)){const key=channel+':'+a,old=active.get(key);if(old){notes.push({pitch:old.pitch,start:old.start,duration:Math.max(.06,seconds-old.start),velocity:old.velocity,instrument:old.instrument});active.delete(key);}}
     }
-    for(const old of active.values())notes.push({pitch:old.pitch,start:old.start,duration:.18,velocity:old.velocity});
+    for(const old of active.values())notes.push({pitch:old.pitch,start:old.start,duration:.18,velocity:old.velocity,instrument:old.instrument});
     p=end;
   }
   return notes.sort((a,b)=>a.start-b.start);
@@ -178,7 +182,7 @@ export default function App() {
   const [activeTrackIndex, setActiveTrackIndex] = useState(0);
   const [musicState, setMusicState] = useState<MusicState>({started:false,finished:false,trackIndex:-1,totalTracks:0,category:'',active:false,firstBuzz:null,submittedAnswer:null,attempted:[],revealed:false,title:null,artist:null});
   const audioContextRef = useRef<AudioContext|null>(null);
-  const activeOscillatorsRef = useRef<OscillatorNode[]>([]);
+  const activeOscillatorsRef = useRef<AudioBufferSourceNode[]>([]);
   const playTimerRef = useRef<number | undefined>(undefined);
   const [nickname, setNickname] = useState('');
   const [answerText, setAnswerText] = useState('');
@@ -256,17 +260,26 @@ export default function App() {
       const Ctx=window.AudioContext || (window as any).webkitAudioContext;
       const ctx=audioContextRef.current || new Ctx(); audioContextRef.current=ctx;
       await ctx.resume();
-      const startAt=ctx.currentTime+0.12, clipSeconds=8;
-      notes.filter(n=>n.start<clipSeconds).forEach(n=>{
-        const osc=ctx.createOscillator(),gain=ctx.createGain();
-        osc.type='triangle'; osc.frequency.value=440*Math.pow(2,(n.pitch-69)/12);
+      const startAt=ctx.currentTime+0.18, clipSeconds=8;
+      const playable=notes.filter(n=>n.start<clipSeconds);
+      const programs=[...new Set(playable.map(n=>n.instrument))];
+      const loaded=await Promise.all(programs.map(async program=>{
+        let cached=soundfontCache.get(program);
+        if(!cached){
+          const name=GM_INSTRUMENTS[program] || 'acoustic_grand_piano';
+          cached=Soundfont.instrument(ctx,name,{soundfont:'FluidR3_GM'});
+          soundfontCache.set(program,cached);
+        }
+        return [program,await cached] as const;
+      }));
+      const instruments=new Map(loaded);
+      playable.forEach(n=>{
+        const inst=instruments.get(n.instrument) || instruments.get(0);
+        if(!inst) return;
         const when=startAt+n.start, duration=Math.min(n.duration,clipSeconds-n.start);
-        const volume=Math.max(.015,Math.min(.13,n.velocity/127*.14));
-        gain.gain.setValueAtTime(.0001,when);
-        gain.gain.exponentialRampToValueAtTime(volume,when+.012);
-        gain.gain.setTargetAtTime(.0001,when+Math.max(.02,duration-.035),.025);
-        osc.connect(gain);gain.connect(ctx.destination);
-        osc.start(when);osc.stop(when+duration+.08);activeOscillatorsRef.current.push(osc);
+        const volume=Math.max(.025,Math.min(.9,n.velocity/127*.82));
+        const source=inst.play(n.pitch,when,{duration:Math.max(.06,duration),gain:volume});
+        if(source) activeOscillatorsRef.current.push(source);
       });
       playTimerRef.current=window.setTimeout(()=>{activeOscillatorsRef.current=[];},clipSeconds*1000+300);
       socket.emit('music:play',{index:activeTrackIndex,title:track.title,artist:track.artist,category:musicCategory},(r:Ack)=>{
