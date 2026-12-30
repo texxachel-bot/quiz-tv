@@ -90,7 +90,7 @@ io.on('connection', socket => {
   socket.on('game:auction:start', (ack?: (result:unknown)=>void) => {
     const code = socketRoom.get(socket.id); const room = code ? rooms.get(code) : undefined;
     if (!room || room.hostId !== socket.id) return ack?.({ok:false,error:'Только ведущий может начать аукцион.'});
-    if (room.game.used.length < 50 || room.game.question || room.game.finished) return ack?.({ok:false,error:'Аукцион пока недоступен.'});
+    if (room.game.used.length < 50 || room.game.question || room.game.finished || room.game.auction) return ack?.({ok:false,error:'Аукцион пока недоступен.'});
     const best = Math.max(...room.players.map(p => p.score));
     const leaders = room.players.filter(p => p.score === best);
     if (leaders.length <= 1) { room.game.finished = true; publishGame(room); return ack?.({ok:true}); }
@@ -161,6 +161,13 @@ io.on('connection', socket => {
     socketRoom.delete(socket.id); const room = rooms.get(code); if (!room) return;
     room.players = room.players.filter(p=>p.id!==socket.id);
     if (room.hostId===socket.id && room.players.length===0) { rooms.delete(code); return; }
+    if (room.game.auction?.players.includes(socket.id)) {
+      const best = Math.max(...room.players.map(p=>p.score));
+      const leaders = room.players.filter(p=>p.score===best);
+      if (leaders.length > 1) room.game.auction = { players: leaders.map(p=>p.id), passed: [], currentTurn: leaders[0].id, currentBid: 0, highestBidder: null };
+      else { room.game.auction = null; room.game.finished = true; }
+      publishGame(room);
+    }
     publish(room);
   });
 });
