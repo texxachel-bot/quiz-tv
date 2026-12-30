@@ -75,23 +75,23 @@ const CATEGORIES = [
 ];
 
 const MUSIC_LIBRARY: Record<string, MusicTrack[]> = {
-  'Хиты 90-х и 2000-х': [
+  'Ретро 90-х и 2000-х (в стиле)': [
     {title:'Cassette Deck Rewind',artist:'WSOS™',url:'https://wsos.app/media/music/cassette-deck-rewind.m4a'},
     {title:'Mirrorball Mondays',artist:'WSOS™',url:'https://wsos.app/media/music/mirrorball-mondays.m4a'},
     {title:'Midnight Overpass',artist:'WSOS™',url:'https://wsos.app/media/music/midnight-overpass.m4a'},
     {title:'Boombox Bounce Back',artist:'WSOS™',url:'https://wsos.app/media/music/boombox-bounce-back.m4a'}
   ],
-  'Песни из мультфильмов': [
+  'Мультяшная музыка (оригинальные треки)': [
     {title:'Bubble Wand Bounce',artist:'WSOS™',url:'https://wsos.app/media/music/bubble-wand-bounce.m4a'},
     {title:'Crayon Box Sunshine',artist:'WSOS™',url:'https://wsos.app/media/music/crayon-box-sunshine.m4a'},
     {title:'Music Box Moonbeams',artist:'WSOS™',url:'https://wsos.app/media/music/music-box-moonbeams.m4a'}
   ],
-  'Музыка из кино': [
+  'Киношная музыка (инструменталы)': [
     {title:'Last Light Charge',artist:'WSOS™',url:'https://wsos.app/media/music/last-light-charge.m4a'},
     {title:'Ridgeline Dawn',artist:'WSOS™',url:'https://wsos.app/media/music/ridgeline-dawn.m4a'},
     {title:'Night Bus Velocity',artist:'WSOS™',url:'https://wsos.app/media/music/night-bus-velocity.m4a'}
   ],
-  'Музыка из сериалов': [
+  'Музыка в стиле сериалов': [
     {title:'Arcade Afterglow',artist:'WSOS™',url:'https://wsos.app/media/music/arcade-afterglow.m4a'},
     {title:'Chrome Highway',artist:'WSOS™',url:'https://wsos.app/media/music/chrome-highway.m4a'},
     {title:'Foundry Signal',artist:'WSOS™',url:'https://wsos.app/media/music/foundry-signal.m4a'}
@@ -234,7 +234,7 @@ export default function App() {
   return <main className="tv-shell">
     <header className="topbar"><div className="brand">ШЕВЧЕНКО <span>life</span></div><div className="connection">{status}</div></header>
     <section className="hero"><div className="eyebrow">ВИКТОРИНА ДЛЯ ДРУЗЕЙ И СЕМЬИ</div><h1>Проверь, кто здесь<br/><span>самый эрудированный</span></h1><p className="muted">Подключите телефоны и играйте вместе на большом экране.</p></section>
-    {!room ? <section className="panel create-panel"><div className="qr-placeholder">?</div><div><h2>Выберите игру</h2><div className="mode-picker"><button className={selectedMode==='quiz'?'mode-option active':'mode-option'} onClick={()=>setSelectedMode('quiz')}>Викторина</button><button className={selectedMode==='music'?'mode-option active':'mode-option'} onClick={()=>setSelectedMode('music')}>Угадай мелодию</button></div>{selectedMode==='quiz' ? <p className="muted">Вопросы, ответы и соревнование на знания.</p> : <><p className="muted">Музыка уже встроена в игру. Выбери подборку — файлы вручную загружать не нужно.</p><label className="music-file-label">Категория<select value={musicCategory} onChange={e=>{setMusicCategory(e.target.value);setMusicTracks(MUSIC_LIBRARY[e.target.value] || MUSIC_LIBRARY['Смешанная подборка']);setActiveTrackIndex(0);}}><option>Смешанная подборка</option><option>Хиты 90-х и 2000-х</option><option>Песни из мультфильмов</option><option>Музыка из кино</option><option>Музыка из сериалов</option></select></label><p className="muted">В подборке: {musicTracks.length} фрагментов. Для воспроизведения нужен интернет.</p></>}<button disabled={!socket?.connected || busy} onClick={create}>{busy ? 'Создаём…' : 'Создать комнату'}</button>{error && <p className="error">{error}</p>}</div></section> :
+    {!room ? <section className="panel create-panel"><div className="qr-placeholder">?</div><div><h2>Выберите игру</h2><div className="mode-picker"><button className={selectedMode==='quiz'?'mode-option active':'mode-option'} onClick={()=>setSelectedMode('quiz')}>Викторина</button><button className={selectedMode==='music'?'mode-option active':'mode-option'} onClick={()=>setSelectedMode('music')}>Угадай мелодию</button></div>{selectedMode==='quiz' ? <p className="muted">Вопросы, ответы и соревнование на знания.</p> : <><p className="muted">Музыка уже встроена в игру. Это бесплатные инструментальные треки, а не оригинальные хиты и саундтреки. Файлы вручную загружать не нужно.</p><label className="music-file-label">Категория<select value={musicCategory} onChange={e=>{setMusicCategory(e.target.value);setMusicTracks(MUSIC_LIBRARY[e.target.value] || MUSIC_LIBRARY['Смешанная подборка']);setActiveTrackIndex(0);}}><option>Смешанная подборка</option><option>Ретро 90-х и 2000-х (в стиле)</option><option>Мультяшная музыка (оригинальные треки)</option><option>Киношная музыка (инструменталы)</option><option>Музыка в стиле сериалов</option></select></label><p className="muted">В подборке: {musicTracks.length} фрагментов. Для воспроизведения нужен интернет.</p></>}<button disabled={!socket?.connected || busy} onClick={create}>{busy ? 'Создаём…' : 'Создать комнату'}</button>{error && <p className="error">{error}</p>}</div></section> :
       <section className="lobby"><div className="panel invite-panel"><div><div className="eyebrow">КОД КОМНАТЫ</div><div className="room-code">{room.code}</div><p className="muted">Наведите камеру телефона на QR-код</p></div><div className="qr-card"><QRCodeSVG value={invite} size={190} level="M"/></div><div className="invite-link">{invite}</div></div>
       <div className="panel players-panel"><div className="players-heading"><div><div className="eyebrow">ИГРОВОЕ ТАБЛО</div><h2>Участники и счёт</h2></div><div className="player-count">{room.players.length}/10</div></div>
       {room.players.length === 0 ? <div className="empty-state">Пока никто не подключился. Отсканируйте QR-код телефоном.</div> : <div className="player-grid">{room.players.map((p,i)=><div className="player-card" key={p.id}><div className="player-name"><span className="player-number">{i+1}</span>{p.nickname}</div><div className="player-score"><strong>{p.score ?? 0}</strong><span>баллов</span></div></div>)}</div>}
