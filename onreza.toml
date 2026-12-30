@@ -1,3 +1,6 @@
+[build]
+output_directory = "server"
+
 [deploy]
 compute = "process"
 runtime = "node"
