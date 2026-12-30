@@ -15,7 +15,7 @@ export default function App() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const code = useMemo(() => {
-    const m = location.pathname.match(/^\\/join\\/([A-Z0-9]+)$/i);
+    const m = location.pathname.match(/^\/join\/([A-Z0-9]+)$/i);
     return m?.[1]?.toUpperCase() || new URLSearchParams(location.search).get('room')?.toUpperCase() || '';
   }, []);
   const joining = Boolean(code);
