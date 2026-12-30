@@ -5,7 +5,7 @@ import { io, Socket } from 'socket.io-client';
 type Player = { id: string; nickname: string; score: number };
 type RoomSnapshot = { code: string; players: Player[] };
 type Ack = { ok: boolean; room?: RoomSnapshot; error?: string };
-type GameState = { started:boolean; question:{category:number;question:number;text:string;answer:string;value:number;firstBuzz:string|null;attempted:string[];endsAt:number}|null; used:string[] };
+type GameState = { started:boolean; question:{category:number;question:number;text:string;answer:string;value:number;firstBuzz:string|null;submittedAnswer:string|null;attempted:string[];endsAt:number}|null; used:string[] };
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || window.location.origin.replace(':5173', ':3001');
 const CATEGORIES = [
   { name: 'Наука', questions: [
@@ -49,6 +49,7 @@ export default function App() {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
   const [nickname, setNickname] = useState('');
+  const [answerText, setAnswerText] = useState('');
   const [status, setStatus] = useState('Подключение к серверу…');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -69,7 +70,7 @@ export default function App() {
     s.on('disconnect', () => setStatus('Связь потеряна. Переподключаемся…'));
     s.on('connect_error', () => setStatus('Не удалось подключиться к серверу'));
     s.on('room:players', setRoom);
-    s.on('game:state', (g:GameState) => { setGameState(g); setGameStarted(g.started); setUsed(g.used || []); if (!g.question) setSelected(null); else setSelected({category:g.question.category,question:g.question.question}); });
+    s.on('game:state', (g:GameState) => { setGameState(g); if (!g.question || !g.question.firstBuzz) setAnswerText(''); setGameStarted(g.started); setUsed(g.used || []); if (!g.question) setSelected(null); else setSelected({category:g.question.category,question:g.question.question}); });
     return () => { s.disconnect(); };
   }, []);
   const create = () => {
@@ -94,7 +95,7 @@ export default function App() {
   if (joining) return <main className="phone-shell"><section className="panel phone-panel">
     <div className="eyebrow">QUIZ TV</div><h1>Войти в игру</h1><p className="muted">Комната <b>{code}</b></p>
     {!room ? <><label htmlFor="nickname">Твоё имя</label><input id="nickname" value={nickname} maxLength={20} onChange={e => setNickname(e.target.value)} placeholder="Например, Катя"/><button disabled={!nickname.trim() || !socket?.connected || busy} onClick={join}>{busy ? 'Подключаем…' : 'Присоединиться'}</button></> :
-      <div className="joined"><div className="success-mark">✓</div><h2>Ты в игре, {nickname}!</h2>{gameState.started && gameState.question ? <><p className="phone-question">{gameState.question.text}</p><p>{gameState.question.firstBuzz ? 'Первый ответ уже заявлен' : 'Знаешь ответ? Нажми кнопку!'}</p><button disabled={!socket?.connected || !!gameState.question.firstBuzz || gameState.question.attempted.includes(socket.id || '')} onClick={()=>socket?.emit('game:buzz')}>ЗНАЮ!</button></> : <p>Ожидай вопрос на телевизоре.</p>}<div className="player-list">{room.players.map(p => <div className="player" key={p.id}>{p.nickname}<span>{p.score ?? 0} баллов</span></div>)}</div></div>}
+      <div className="joined"><div className="success-mark">✓</div><h2>Ты в игре, {nickname}!</h2>{gameState.started && gameState.question ? <><p className="phone-question">{gameState.question.text}</p>{gameState.question.firstBuzz === socket?.id ? <><p>Ты отвечаешь! Введи ответ:</p><textarea className="answer-input" value={answerText} maxLength={200} onChange={e=>setAnswerText(e.target.value)} placeholder="Напиши свой ответ…"/><button disabled={!socket?.connected || !answerText.trim()} onClick={()=>socket?.emit('game:answer',{answer:answerText.trim()},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось отправить ответ');else setError('Ответ отправлен. Жди решения на телевизоре.');})}>ОТПРАВИТЬ ОТВЕТ</button></> : gameState.question.firstBuzz ? <p>Игрок уже отвечает. Жди следующего вопроса или перехвата.</p> : <><p>Знаешь ответ? Нажми кнопку!</p><button disabled={!socket?.connected || gameState.question.attempted.includes(socket.id || '')} onClick={()=>socket?.emit('game:buzz')}>ЗНАЮ!</button></>}</> : <p>Ожидай вопрос на телевизоре.</p>}<div className="player-list">{room.players.map(p => <div className="player" key={p.id}>{p.nickname}<span>{p.score ?? 0} баллов</span></div>)}</div></div>}
     {error && <p className="error">{error}</p>}<p className="connection">{status}</p>
   </section></main>;
   const invite = room ? location.origin + '/join/' + room.code : '';
@@ -103,7 +104,7 @@ export default function App() {
     <div className="game-heading"><div className="eyebrow">БОЛЬШАЯ ИГРА</div><h1>Выбирайте вопрос</h1></div>
     <section className="score-strip">{room.players.map((p,i)=><div className="score-chip" key={p.id}><span>{i+1}. {p.nickname}</span><b>{p.score ?? 0}</b></div>)}</section>
     <section className="game-board">{CATEGORIES.map((cat,ci)=><div className="category-column" key={cat.name}><div className="category-title">{cat.name}</div>{cat.questions.map((q,qi)=>{const key=ci+'-'+qi;return <button className="question-cell" key={key} disabled={used.includes(key)} onClick={()=>{setSelected({category:ci,question:qi});setRevealed(false);socket?.emit('game:open',{category:ci,question:qi,text:q.text,answer:q.answer,value:q.value},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось открыть вопрос');});}}>{used.includes(key)?'—':q.value}</button>;})}</div>)}</section>
-    {selected && <div className="question-overlay"><section className="question-card"><div className="eyebrow">{CATEGORIES[selected.category].name} · {CATEGORIES[selected.category].questions[selected.question].value} БАЛЛОВ</div><h2>{CATEGORIES[selected.category].questions[selected.question].text}</h2>{gameState.question?.firstBuzz ? <div className="answer-reveal">Первым нажал: {room.players.find(p=>p.id===gameState.question?.firstBuzz)?.nickname || 'Игрок'}</div> : <div className="muted">Ожидаем нажатия «Знаю» · 15 секунд</div>}<div className="question-actions"><button onClick={()=>setRevealed(true)}>Показать ответ</button>{revealed && <div className="answer-reveal">Правильный ответ: {CATEGORIES[selected.category].questions[selected.question].answer}</div>}{gameState.question?.firstBuzz && <><button onClick={()=>socket?.emit('game:judge',{result:'correct'})}>Верно · начислить баллы</button><button className="secondary-button" onClick={()=>socket?.emit('game:judge',{result:'wrong'})}>Неверно · перехват</button></>}<button className="secondary-button" onClick={()=>socket?.emit('game:judge',{result:'skip'})}>Пропустить вопрос</button></div></section></div>}
+    {selected && <div className="question-overlay"><section className="question-card"><div className="eyebrow">{CATEGORIES[selected.category].name} · {CATEGORIES[selected.category].questions[selected.question].value} БАЛЛОВ</div><h2>{CATEGORIES[selected.category].questions[selected.question].text}</h2>{gameState.question?.firstBuzz ? <div className="answer-reveal"><div>Отвечает: {room.players.find(p=>p.id===gameState.question?.firstBuzz)?.nickname || 'Игрок'}</div>{gameState.question.submittedAnswer ? <div className="submitted-answer">Ответ игрока: {gameState.question.submittedAnswer}</div> : <div className="muted">Игрок вводит ответ на телефоне…</div>}</div> : <div className="muted">Ожидаем нажатия «Знаю» · 15 секунд</div>}<div className="question-actions"><button onClick={()=>setRevealed(true)}>Показать ответ</button>{revealed && <div className="answer-reveal">Правильный ответ: {CATEGORIES[selected.category].questions[selected.question].answer}</div>}{gameState.question?.firstBuzz && <><button onClick={()=>socket?.emit('game:judge',{result:'correct'})}>Верно · начислить баллы</button><button className="secondary-button" onClick={()=>socket?.emit('game:judge',{result:'wrong'})}>Неверно · перехват</button></>}<button className="secondary-button" onClick={()=>socket?.emit('game:judge',{result:'skip'})}>Пропустить вопрос</button></div></section></div>}
     <footer>QUIZ TV · Игровое поле</footer>
   </main>;
   return <main className="tv-shell">
