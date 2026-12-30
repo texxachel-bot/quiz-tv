@@ -5,7 +5,8 @@ import { io, Socket } from 'socket.io-client';
 type Player = { id: string; nickname: string; score: number };
 type RoomSnapshot = { code: string; players: Player[] };
 type Ack = { ok: boolean; room?: RoomSnapshot; error?: string };
-type GameState = { started:boolean; finished?:boolean; question:{category:number;question:number;text:string;answer:string;value:number;firstBuzz:string|null;submittedAnswer:string|null;attempted:string[];endsAt:number}|null; used:string[] };
+type AuctionState = { players:string[]; passed:string[]; currentTurn:string; currentBid:number; highestBidder:string|null };
+type GameState = { started:boolean; finished?:boolean; question:{category:number;question:number;text:string;answer:string;value:number;firstBuzz:string|null;submittedAnswer:string|null;attempted:string[];endsAt:number}|null; used:string[]; auction:AuctionState|null };
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || window.location.origin.replace(':5173', ':3001');
 const CATEGORIES = [
   { name: 'Наука', questions: [
@@ -13,62 +14,62 @@ const CATEGORIES = [
     {value:200,text:'Как называется центр атома?',answer:'Ядро'},
     {value:300,text:'Какой газ поглощают растения при фотосинтезе?',answer:'Углекислый газ'},
     {value:400,text:'Как называется переход вещества из твёрдого состояния сразу в газообразное?',answer:'Сублимация'},
-    {value:500,text:'Какой элемент имеет химический символ W?',answer:'Вольфрам'}
+    {value:500,text:'Какой элемент имеет химический символ W?',answer:'Вольфрам'},
+    {value:200,text:'Какая звезда находится ближе всего к Земле?',answer:'Солнце'},
+    {value:400,text:'Как называется прибор для измерения температуры?',answer:'Термометр'},
+    {value:600,text:'Сколько камер у сердца человека?',answer:'Четыре'},
+    {value:800,text:'Как называется наука о грибах?',answer:'Микология'},
+    {value:1000,text:'Какой газ составляет большую часть атмосферы Земли?',answer:'Азот'},
+    {value:0,text:'Как называется линия, соединяющая на карте точки с одинаковой температурой?',answer:'Изотерма'}
   ]},
   { name: 'История', questions: [
     {value:100,text:'Как назывался корабль, на котором Колумб достиг Америки?',answer:'Санта-Мария (один из кораблей экспедиции)'},
     {value:200,text:'В каком городе находятся пирамиды Гизы?',answer:'Гиза'},
     {value:300,text:'Кто был первым человеком в космосе?',answer:'Юрий Гагарин'},
     {value:400,text:'Как назывался древний торговый путь из Китая в Европу?',answer:'Шёлковый путь'},
-    {value:500,text:'Какой договор завершил Первую мировую войну для Германии?',answer:'Версальский договор'}
+    {value:500,text:'Какой договор завершил Первую мировую войну для Германии?',answer:'Версальский договор'},
+    {value:200,text:'В какой стране находится Великая Китайская стена?',answer:'Китай'},
+    {value:400,text:'Как звали первого российского императора?',answer:'Пётр Первый'},
+    {value:600,text:'Какой город был столицей Византийской империи?',answer:'Константинополь'},
+    {value:800,text:'Кто написал роман «Война и мир»?',answer:'Лев Толстой'},
+    {value:1000,text:'В каком году началась Первая мировая война?',answer:'1914'}
   ]},
   { name: 'География', questions: [
     {value:100,text:'Какой океан самый большой?',answer:'Тихий океан'},
     {value:200,text:'Столица Австралии?',answer:'Канберра'},
     {value:300,text:'Какая река протекает через Египет?',answer:'Нил'},
     {value:400,text:'Какое государство полностью окружено территорией Южной Африки?',answer:'Лесото'},
-    {value:500,text:'Какое озеро самое глубокое в мире?',answer:'Байкал'}
+    {value:500,text:'Какое озеро самое глубокое в мире?',answer:'Байкал'},
+    {value:200,text:'На каком материке расположена пустыня Сахара?',answer:'Африка'},
+    {value:400,text:'Как называется самая высокая гора Африки?',answer:'Килиманджаро'},
+    {value:600,text:'Какой пролив разделяет Европу и Африку?',answer:'Гибралтарский'},
+    {value:800,text:'Столица Канады?',answer:'Оттава'},
+    {value:1000,text:'Какое государство имеет наибольшее число часовых поясов с учётом заморских территорий?',answer:'Франция'}
   ]},
   { name: 'Кино и музыка', questions: [
     {value:100,text:'Сколько струн у стандартной гитары?',answer:'Шесть'},
     {value:200,text:'Как зовут снеговика из мультфильма «Холодное сердце»?',answer:'Олаф'},
     {value:300,text:'Какой композитор написал «Лунную сонату»?',answer:'Людвиг ван Бетховен'},
     {value:400,text:'Какая группа выпустила альбом «Abbey Road»?',answer:'The Beatles'},
-    {value:500,text:'Кто режиссёр фильма «Начало» (Inception)?',answer:'Кристофер Нолан'}
+    {value:500,text:'Кто режиссёр фильма «Начало» (Inception)?',answer:'Кристофер Нолан'},
+    {value:200,text:'Как зовут волшебника из книг о Гарри Поттере с именем Альбус?',answer:'Дамблдор'},
+    {value:400,text:'Какой инструмент имеет клавиши, педали и струны?',answer:'Фортепиано'},
+    {value:600,text:'Кто исполнил песню «Billie Jean»?',answer:'Майкл Джексон'},
+    {value:800,text:'Как называется премия Американской киноакадемии?',answer:'Оскар'},
+    {value:1000,text:'Какой художник написал картину «Звёздная ночь»?',answer:'Винсент ван Гог'}
   ]},
   { name: 'Вокруг света', questions: [
     {value:100,text:'Сколько дней в високосном году?',answer:'366'},
     {value:200,text:'Как называется боязнь замкнутых пространств?',answer:'Клаустрофобия'},
     {value:300,text:'Сколько континентов принято выделять в модели семи континентов?',answer:'Семь'},
     {value:400,text:'Как называется самое быстрое наземное животное?',answer:'Гепард'},
-    {value:500,text:'Какой металл жидкий при комнатной температуре?',answer:'Ртуть'}
+    {value:500,text:'Какой металл жидкий при комнатной температуре?',answer:'Ртуть'},
+    {value:200,text:'Сколько минут в одном часе?',answer:'60'},
+    {value:400,text:'Как называется детёныш лошади?',answer:'Жеребёнок'},
+    {value:600,text:'Какой орган человека отвечает за перекачивание крови?',answer:'Сердце'},
+    {value:800,text:'Сколько граней у стандартного кубика?',answer:'Шесть'},
+    {value:1000,text:'Как называется самая твёрдая природная форма углерода?',answer:'Алмаз'}
   ]}
-,
-    {value:100,text:"Какая звезда находится ближе всего к Земле?",answer:"Солнце"},
-    {value:200,text:"Как называется прибор для измерения температуры?",answer:"Термометр"},
-    {value:300,text:"Сколько камер у сердца человека?",answer:"Четыре"},
-    {value:400,text:"Как называется наука о грибах?",answer:"Микология"},
-    {value:500,text:"Какой газ составляет большую часть атмосферы Земли?",answer:"Азот"},
-    {value:100,text:"В какой стране находится Великая Китайская стена?",answer:"Китай"},
-    {value:200,text:"Как звали первого российского императора?",answer:"Пётр Первый"},
-    {value:300,text:"Какой город был столицей Византийской империи?",answer:"Константинополь"},
-    {value:400,text:"Кто написал роман «Война и мир»?",answer:"Лев Толстой"},
-    {value:500,text:"В каком году началась Первая мировая война?",answer:"1914"},
-    {value:100,text:"На каком материке расположена пустыня Сахара?",answer:"Африка"},
-    {value:200,text:"Как называется самая высокая гора Африки?",answer:"Килиманджаро"},
-    {value:300,text:"Какой пролив разделяет Европу и Африку?",answer:"Гибралтарский"},
-    {value:400,text:"Столица Канады?",answer:"Оттава"},
-    {value:500,text:"Какое государство имеет наибольшее число часовых поясов с учётом заморских территорий?",answer:"Франция"},
-    {value:100,text:"Как зовут волшебника из книг о Гарри Поттере с именем Альбус?",answer:"Дамблдор"},
-    {value:200,text:"Какой инструмент имеет клавиши, педали и струны?",answer:"Фортепиано"},
-    {value:300,text:"Кто исполнил песню «Billie Jean»?",answer:"Майкл Джексон"},
-    {value:400,text:"Как называется премия Американской киноакадемии?",answer:"Оскар"},
-    {value:500,text:"Какой художник написал картину «Звёздная ночь»?",answer:"Винсент ван Гог"},
-    {value:100,text:"Сколько минут в одном часе?",answer:"60"},
-    {value:200,text:"Как называется детёныш лошади?",answer:"Жеребёнок"},
-    {value:300,text:"Какой орган человека отвечает за перекачивание крови?",answer:"Сердце"},
-    {value:400,text:"Сколько граней у стандартного кубика?",answer:"Шесть"},
-    {value:500,text:"Как называется самая твёрдая природная форма углерода?",answer:"Алмаз"}
 ];
 
 export default function App() {
@@ -87,7 +88,7 @@ export default function App() {
   const [revealed, setRevealed] = useState(false);
   const [used, setUsed] = useState<string[]>([]);
   const [round, setRound] = useState(0);
-  const [gameState, setGameState] = useState<GameState>({started:false,question:null,used:[]});
+  const [gameState, setGameState] = useState<GameState>({started:false,question:null,used:[],auction:null});
   const code = useMemo(() => {
     const m = location.pathname.match(/^\/join\/([A-Z0-9]+)$/i);
     return m?.[1]?.toUpperCase() || new URLSearchParams(location.search).get('room')?.toUpperCase() || '';
@@ -147,7 +148,7 @@ export default function App() {
   if (joining) return <main className="phone-shell"><section className="panel phone-panel">
     <div className="eyebrow">ШЕВЧЕНКО LIFE</div><h1>Войти в игру</h1><p className="muted">Комната <b>{code}</b></p>
     {!room ? <><label htmlFor="nickname">Твоё имя</label><input id="nickname" value={nickname} maxLength={20} onChange={e => setNickname(e.target.value)} placeholder="Например, Катя"/><button disabled={!nickname.trim() || !socket?.connected || busy} onClick={join}>{busy ? 'Подключаем…' : 'Присоединиться'}</button></> :
-      <div className="joined"><div className="success-mark">✓</div><h2>Ты в игре, {nickname}!</h2>{gameState.started && gameState.question ? <><p className="phone-question">{gameState.question.text}</p>{gameState.question.firstBuzz === socket?.id ? <><p>Ты отвечаешь! Введи ответ:</p><textarea className="answer-input" value={answerText} maxLength={200} onChange={e=>setAnswerText(e.target.value)} placeholder="Напиши свой ответ…"/><button type="button" className="voice-button" onClick={toggleVoiceInput}>{listening ? "ОСТАНОВИТЬ МИКРОФОН" : "🎙️ ОТВЕТИТЬ ГОЛОСОМ"}</button><button disabled={!socket?.connected || !answerText.trim()} onClick={()=>socket?.emit('game:answer',{answer:answerText.trim()},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось отправить ответ');else setError('Ответ отправлен. Жди решения на телевизоре.');})}>ОТПРАВИТЬ ОТВЕТ</button></> : gameState.question.firstBuzz ? <p>Игрок уже отвечает. Жди следующего вопроса или перехвата.</p> : <><p>Знаешь ответ? Нажми кнопку!</p><button disabled={!socket?.connected || gameState.question.attempted.includes(socket.id || '')} onClick={()=>socket?.emit('game:buzz')}>ЗНАЮ!</button></>}</> : <p>Ожидай вопрос на телевизоре.</p>}<div className="player-list">{room.players.map(p => <div className="player" key={p.id}>{p.nickname}<span>{p.score ?? 0} баллов</span></div>)}</div></div>}
+      <div className="joined"><div className="success-mark">✓</div><h2>Ты в игре, {nickname}!</h2>{gameState.auction ? <div className="auction-phone"><h2>АУКЦИОН</h2><p>Текущая ставка: <b>{gameState.auction.currentBid} баллов</b></p>{gameState.auction.currentTurn===socket?.id ? <><p>Ваш ход. Повысить на 100 баллов или выйти?</p><button disabled={(room?.players.find(p=>p.id===socket?.id)?.score ?? 0)<gameState.auction.currentBid+100} onClick={()=>socket?.emit('game:auction:bid',(r:Ack)=>{if(!r.ok)setError(r.error||'Ставка не принята');})}>ПОВЫСИТЬ НА 100</button><button className="secondary-button" onClick={()=>socket?.emit('game:auction:pass',(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось выйти');})}>ПАС</button></> : <p>Ходит: {room?.players.find(p=>p.id===gameState.auction?.currentTurn)?.nickname || 'игрок'}. Ждите своей очереди.</p>}</div> : gameState.started && gameState.question ? <><p className="phone-question">{gameState.question.text}</p>{gameState.question.firstBuzz === socket?.id ? <><p>Ты отвечаешь! Введи ответ:</p><textarea className="answer-input" value={answerText} maxLength={200} onChange={e=>setAnswerText(e.target.value)} placeholder="Напиши свой ответ…"/><button type="button" className="voice-button" onClick={toggleVoiceInput}>{listening ? "ОСТАНОВИТЬ МИКРОФОН" : "🎙️ ОТВЕТИТЬ ГОЛОСОМ"}</button><button disabled={!socket?.connected || !answerText.trim()} onClick={()=>socket?.emit('game:answer',{answer:answerText.trim()},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось отправить ответ');else setError('Ответ отправлен. Жди решения на телевизоре.');})}>ОТПРАВИТЬ ОТВЕТ</button></> : gameState.question.firstBuzz ? <p>Игрок уже отвечает. Жди следующего вопроса или перехвата.</p> : <><p>Знаешь ответ? Нажми кнопку!</p><button disabled={!socket?.connected || gameState.question.attempted.includes(socket.id || '')} onClick={()=>socket?.emit('game:buzz')}>ЗНАЮ!</button></>}</> : <p>Ожидай вопрос на телевизоре.</p>}<div className="player-list">{room.players.map(p => <div className="player" key={p.id}>{p.nickname}<span>{p.score ?? 0} баллов</span></div>)}</div></div>}
     {error && <p className="error">{error}</p>}<p className="connection">{status}</p>
   </section></main>;
   const invite = room ? location.origin + '/join/' + room.code : '';
@@ -157,6 +158,8 @@ export default function App() {
     <header className="topbar"><div className="brand">ШЕВЧЕНКО <span>life</span></div><div className="connection">КОМНАТА {room.code}</div></header>
     <div className="game-heading"><div className="eyebrow">БОЛЬШАЯ ИГРА</div><h1>{round===0?'Первый круг':'Второй круг'}</h1></div>
     <section className="score-strip">{room.players.map((p,i)=><div className="score-chip" key={p.id}><span>{i+1}. {p.nickname}</span><b>{p.score ?? 0}</b></div>)}</section>
+    {used.length>=50 && !gameState.question && !gameState.auction && !gameState.finished && <section className="auction-panel"><h2>ФИНАЛЬНЫЙ АУКЦИОН</h2><p>Ничья! Игроки с одинаковым наибольшим счётом участвуют в торгах.</p><button onClick={()=>socket?.emit('game:auction:start',(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось начать аукцион');})}>НАЧАТЬ АУКЦИОН</button></section>}
+    {gameState.auction && <section className="auction-panel"><div className="eyebrow">ФИНАЛЬНЫЙ АУКЦИОН</div><h2>Текущая ставка: {gameState.auction.currentBid} баллов</h2><p>Ход: <b>{room.players.find(p=>p.id===gameState.auction?.currentTurn)?.nickname || 'игрок'}</b></p><p>Участники: {gameState.auction.players.map(id=>room.players.find(p=>p.id===id)?.nickname).filter(Boolean).join(', ')}</p><p className="muted">С телефона игрок может повысить ставку на 100 или выйти из торгов.</p></section>}
     <section className="game-board">{CATEGORIES.map((cat,ci)=><div className="category-column" key={cat.name}><div className="category-title">{cat.name}</div>{cat.questions.slice(round*5,round*5+5).map((q,qi)=>{const actualQi=qi+round*5;const key=ci+'-'+actualQi;return <button className="question-cell" key={key} disabled={used.includes(key)} onClick={()=>{setSelected({category:ci,question:actualQi});setRevealed(false);socket?.emit('game:open',{category:ci,question:actualQi,text:cat.questions[actualQi].text,answer:cat.questions[actualQi].answer,value:q.value},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось открыть вопрос');});}}>{used.includes(key)?'—':q.value}</button>;})}</div>)}</section>
     {selected && <div className="question-overlay"><section className="question-card"><div className="eyebrow">{CATEGORIES[selected.category].name} · {CATEGORIES[selected.category].questions[selected.question].value} БАЛЛОВ</div><h2>{CATEGORIES[selected.category].questions[selected.question].text}</h2>{gameState.question?.firstBuzz ? <div className="answer-reveal"><div>Отвечает: {gameState.question.firstBuzz===socket?.id ? 'Ведущий' : room.players.find(p=>p.id===gameState.question?.firstBuzz)?.nickname || 'Игрок'}</div>{gameState.question.submittedAnswer ? <div className="submitted-answer">Ответ: {gameState.question.submittedAnswer}</div> : gameState.question.firstBuzz===socket?.id ? <><textarea className="answer-input" value={hostAnswerText} onChange={e=>setHostAnswerText(e.target.value)} placeholder="Ответ ведущего…"/><button onClick={()=>socket?.emit('game:answer',{answer:hostAnswerText},(r:Ack)=>{if(!r.ok)setError(r.error||'Ошибка отправки');})}>Отправить ответ</button></> : <div className="muted">Игрок вводит ответ на телефоне…</div>}</div> : <><div className="muted">Ожидаем нажатия «Знаю» · 15 секунд</div><button className="secondary-button" onClick={()=>socket?.emit('game:buzz')}>ЗНАЮ — ВЕДУЩИЙ</button></>}<div className="question-actions"><button onClick={()=>setRevealed(true)}>Показать ответ</button>{revealed && <div className="answer-reveal">Правильный ответ: {CATEGORIES[selected.category].questions[selected.question].answer}</div>}{gameState.question?.firstBuzz && <><button onClick={()=>socket?.emit('game:judge',{result:'correct'})}>Верно · начислить баллы</button><button className="secondary-button" onClick={()=>{speakWrongAnswer();socket?.emit('game:judge',{result:'wrong'});setHostAnswerText('');}}>Неверно · перехват</button></>}<button className="secondary-button" onClick={()=>socket?.emit('game:judge',{result:'skip'})}>Пропустить вопрос</button></div></section></div>}
     <footer>Шевченко life · Игровое поле</footer>
