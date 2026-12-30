@@ -25,7 +25,7 @@ const io = new Server(httpServer, { cors: { origin: '*', methods: ['GET','POST']
 const rooms = new Map<string, Room>();
 const socketRoom = new Map<string, string>();
 function makeCode() { const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return Array.from({length:5},()=>chars[randomInt(chars.length)]).join(''); }
-function snapshot(room: Room) { return { code: room.code, players: room.players.map(({id,nickname})=>({id,nickname})) }; }
+function snapshot(room: Room) { return { code: room.code, players: room.players.map(({id,nickname,score})=>({id,nickname,score})) }; }
 function publish(room: Room) { io.to(room.code).emit('room:players', snapshot(room)); }
 io.on('connection', socket => {
   socket.on('room:create', (ack?: (result: unknown)=>void) => {
