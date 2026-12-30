@@ -27,7 +27,7 @@ function settleAuction(room: Room) {
   room.game.question = { ...TIE_QUESTION, value: a.currentBid, firstBuzz: winner, submittedAnswer: null, attempted: [], endsAt: 0 };
   publishGame(room);
 }
-type Room = { code: string; hostId: string; players: Player[]; game: GameState };
+type Room = { code: string; hostId: string; players: Player[]; gameMode: 'quiz' | 'music'; game: GameState };
 const app = express();
 app.use(cors());
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'quiz-tv-server' }));
@@ -46,13 +46,13 @@ const io = new Server(httpServer, { cors: { origin: '*', methods: ['GET','POST']
 const rooms = new Map<string, Room>();
 const socketRoom = new Map<string, string>();
 function makeCode() { const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return Array.from({length:5},()=>chars[randomInt(chars.length)]).join(''); }
-function snapshot(room: Room) { return { code: room.code, players: room.players.map(({id,nickname,score})=>({id,nickname,score})) }; }
+function snapshot(room: Room) { return { code: room.code, gameMode: room.gameMode, players: room.players.map(({id,nickname,score})=>({id,nickname,score})) }; }
 function publish(room: Room) { io.to(room.code).emit('room:players', snapshot(room)); }
 function publishGame(room: Room) { io.to(room.code).emit('game:state', room.game); }
 io.on('connection', socket => {
-  socket.on('room:create', (ack?: (result: unknown)=>void) => {
+  socket.on('room:create', (payload: {gameMode?: 'quiz' | 'music'} = {}, ack?: (result: unknown)=>void) => {
     let code = makeCode(); while (rooms.has(code)) code = makeCode();
-    const room: Room = { code, hostId: socket.id, players: [], game: { started: false, finished: false, question: null, used: [], auction: null } };
+    const room: Room = { code, hostId: socket.id, players: [], gameMode: payload?.gameMode === 'music' ? 'music' : 'quiz', game: { started: false, finished: false, question: null, used: [], auction: null } };
     rooms.set(code, room); socket.join(code); socketRoom.set(socket.id, code);
     ack?.({ok:true, room:snapshot(room)});
   });
