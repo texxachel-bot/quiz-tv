@@ -97,7 +97,7 @@ io.on('connection', socket => {
     if (payload.result==='correct') {
       if (player) player.score += q.value; room.game.used.push(q.category+'-'+q.question); room.game.question=null;
     } else {
-      player.score -= q.value; q.attempted.push(player.id); q.firstBuzz=null; q.submittedAnswer=null;
+      if (player) player.score -= q.value; q.attempted.push(q.firstBuzz); q.firstBuzz=null; q.submittedAnswer=null;
       if (room.players.every(p=>q.attempted.includes(p.id))) { room.game.used.push(q.category+'-'+q.question); room.game.question=null; }
     }
     publish(room); publishGame(room); ack?.({ok:true});
