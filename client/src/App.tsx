@@ -5,7 +5,45 @@ import { io, Socket } from 'socket.io-client';
 type Player = { id: string; nickname: string; score: number };
 type RoomSnapshot = { code: string; players: Player[] };
 type Ack = { ok: boolean; room?: RoomSnapshot; error?: string };
+type Question = { value: number; text: string; answer: string };
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || window.location.origin.replace(':5173', ':3001');
+const CATEGORIES = [
+  { name: 'Наука', questions: [
+    {value:100,text:'Какая планета ближе всех к Солнцу?',answer:'Меркурий'},
+    {value:200,text:'Как называется центр атома?',answer:'Ядро'},
+    {value:300,text:'Какой газ поглощают растения при фотосинтезе?',answer:'Углекислый газ'},
+    {value:400,text:'Как называется переход вещества из твёрдого состояния сразу в газообразное?',answer:'Сублимация'},
+    {value:500,text:'Какой элемент имеет химический символ W?',answer:'Вольфрам'}
+  ]},
+  { name: 'История', questions: [
+    {value:100,text:'Как назывался корабль, на котором Колумб достиг Америки?',answer:'Санта-Мария (один из кораблей экспедиции)'},
+    {value:200,text:'В каком городе находятся пирамиды Гизы?',answer:'Гиза'},
+    {value:300,text:'Кто был первым человеком в космосе?',answer:'Юрий Гагарин'},
+    {value:400,text:'Как назывался древний торговый путь из Китая в Европу?',answer:'Шёлковый путь'},
+    {value:500,text:'Какой договор завершил Первую мировую войну для Германии?',answer:'Версальский договор'}
+  ]},
+  { name: 'География', questions: [
+    {value:100,text:'Какой океан самый большой?',answer:'Тихий океан'},
+    {value:200,text:'Столица Австралии?',answer:'Канберра'},
+    {value:300,text:'Какая река протекает через Египет?',answer:'Нил'},
+    {value:400,text:'Какое государство полностью окружено территорией Южной Африки?',answer:'Лесото'},
+    {value:500,text:'Какое озеро самое глубокое в мире?',answer:'Байкал'}
+  ]},
+  { name: 'Кино и музыка', questions: [
+    {value:100,text:'Сколько струн у стандартной гитары?',answer:'Шесть'},
+    {value:200,text:'Как зовут снеговика из мультфильма «Холодное сердце»?',answer:'Олаф'},
+    {value:300,text:'Какой композитор написал «Лунную сонату»?',answer:'Людвиг ван Бетховен'},
+    {value:400,text:'Какая группа выпустила альбом «Abbey Road»?',answer:'The Beatles'},
+    {value:500,text:'Кто режиссёр фильма «Начало» (Inception)?',answer:'Кристофер Нолан'}
+  ]},
+  { name: 'Вокруг света', questions: [
+    {value:100,text:'Сколько дней в високосном году?',answer:'366'},
+    {value:200,text:'Как называется боязнь замкнутых пространств?',answer:'Клаустрофобия'},
+    {value:300,text:'Сколько континентов принято выделять в модели семи континентов?',answer:'Семь'},
+    {value:400,text:'Как называется самое быстрое наземное животное?',answer:'Гепард'},
+    {value:500,text:'Какой металл жидкий при комнатной температуре?',answer:'Ртуть'}
+  ]}
+];
 
 export default function App() {
   const [socket, setSocket] = useState<Socket | null>(null);
@@ -14,12 +52,15 @@ export default function App() {
   const [status, setStatus] = useState('Подключение к серверу…');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [gameStarted, setGameStarted] = useState(false);
+  const [selected, setSelected] = useState<{category:number;question:number}|null>(null);
+  const [revealed, setRevealed] = useState(false);
+  const [used, setUsed] = useState<string[]>([]);
   const code = useMemo(() => {
     const m = location.pathname.match(/^\/join\/([A-Z0-9]+)$/i);
     return m?.[1]?.toUpperCase() || new URLSearchParams(location.search).get('room')?.toUpperCase() || '';
   }, []);
   const joining = Boolean(code);
-
   useEffect(() => {
     const s = io(SERVER_URL, { transports: ['websocket', 'polling'] });
     setSocket(s);
@@ -29,7 +70,6 @@ export default function App() {
     s.on('room:players', setRoom);
     return () => { s.disconnect(); };
   }, []);
-
   const create = () => {
     if (!socket?.connected || busy) return;
     setBusy(true); setError('');
@@ -49,15 +89,21 @@ export default function App() {
       else { setRoom(r.room); sessionStorage.setItem('quiz-tv-player', JSON.stringify({ code, nickname: name })); }
     });
   };
-
   if (joining) return <main className="phone-shell"><section className="panel phone-panel">
     <div className="eyebrow">QUIZ TV</div><h1>Войти в игру</h1><p className="muted">Комната <b>{code}</b></p>
     {!room ? <><label htmlFor="nickname">Твоё имя</label><input id="nickname" value={nickname} maxLength={20} onChange={e => setNickname(e.target.value)} placeholder="Например, Катя"/><button disabled={!nickname.trim() || !socket?.connected || busy} onClick={join}>{busy ? 'Подключаем…' : 'Присоединиться'}</button></> :
       <div className="joined"><div className="success-mark">✓</div><h2>Ты в игре, {nickname}!</h2><p>Смотри на телевизор. Игра начнётся, когда все будут готовы.</p><div className="player-list">{room.players.map(p => <div className="player" key={p.id}>{p.nickname}<span>{p.score ?? 0} баллов</span></div>)}</div></div>}
     {error && <p className="error">{error}</p>}<p className="connection">{status}</p>
   </section></main>;
-
   const invite = room ? location.origin + '/join/' + room.code : '';
+  if (gameStarted && room) return <main className="tv-shell game-shell">
+    <header className="topbar"><div className="brand">QUIZ <span>TV</span></div><div className="connection">КОМНАТА {room.code}</div></header>
+    <div className="game-heading"><div className="eyebrow">БОЛЬШАЯ ИГРА</div><h1>Выбирайте вопрос</h1></div>
+    <section className="score-strip">{room.players.map((p,i)=><div className="score-chip" key={p.id}><span>{i+1}. {p.nickname}</span><b>{p.score ?? 0}</b></div>)}</section>
+    <section className="game-board">{CATEGORIES.map((cat,ci)=><div className="category-column" key={cat.name}><div className="category-title">{cat.name}</div>{cat.questions.map((q,qi)=>{const key=ci+'-'+qi;return <button className="question-cell" key={key} disabled={used.includes(key)} onClick={()=>{setSelected({category:ci,question:qi});setRevealed(false);}}>{used.includes(key)?'—':q.value}</button>;})}</div>)}</section>
+    {selected && <div className="question-overlay"><section className="question-card"><div className="eyebrow">{CATEGORIES[selected.category].name} · {CATEGORIES[selected.category].questions[selected.question].value} БАЛЛОВ</div><h2>{CATEGORIES[selected.category].questions[selected.question].text}</h2>{revealed && <div className="answer-reveal">Ответ: {CATEGORIES[selected.category].questions[selected.question].answer}</div>}<div className="question-actions">{!revealed ? <button onClick={()=>setRevealed(true)}>Показать ответ</button> : <button onClick={()=>{setUsed(v=>[...v,selected.category+'-'+selected.question]);setSelected(null);}}>Вернуться к табло</button>}<button className="secondary-button" onClick={()=>setSelected(null)}>Закрыть</button></div></section></div>}
+    <footer>QUIZ TV · Игровое поле</footer>
+  </main>;
   return <main className="tv-shell">
     <header className="topbar"><div className="brand">QUIZ <span>TV</span></div><div className="connection">{status}</div></header>
     <section className="hero"><div className="eyebrow">ВИКТОРИНА ДЛЯ ДРУЗЕЙ И СЕМЬИ</div><h1>Проверь, кто здесь<br/><span>самый эрудированный</span></h1><p className="muted">Подключите телефоны и играйте вместе на большом экране.</p></section>
@@ -65,7 +111,7 @@ export default function App() {
       <section className="lobby"><div className="panel invite-panel"><div><div className="eyebrow">КОД КОМНАТЫ</div><div className="room-code">{room.code}</div><p className="muted">Наведите камеру телефона на QR-код</p></div><div className="qr-card"><QRCodeSVG value={invite} size={190} level="M"/></div><div className="invite-link">{invite}</div></div>
       <div className="panel players-panel"><div className="players-heading"><div><div className="eyebrow">ИГРОВОЕ ТАБЛО</div><h2>Участники и счёт</h2></div><div className="player-count">{room.players.length}/10</div></div>
       {room.players.length === 0 ? <div className="empty-state">Пока никто не подключился. Отсканируйте QR-код телефоном.</div> : <div className="player-grid">{room.players.map((p,i)=><div className="player-card" key={p.id}><div className="player-name"><span className="player-number">{i+1}</span>{p.nickname}</div><div className="player-score"><strong>{p.score ?? 0}</strong><span>баллов</span></div></div>)}</div>}
-      <div className="waiting-note">{room.players.length >= 2 ? 'Минимум игроков набран. Можно переходить к викторине.' : 'Для начала игры нужно минимум 2 игрока.'}</div></div></section>}
+      <div className="waiting-note">{room.players.length >= 2 ? 'Минимум игроков набран. Можно начинать викторину.' : 'Для начала игры нужно минимум 2 игрока.'}</div><button className="start-game-button" disabled={room.players.length<2} onClick={()=>setGameStarted(true)}>Начать викторину</button></div></section>}
     <footer>QUIZ TV · Игровое табло</footer>
   </main>;
 }
