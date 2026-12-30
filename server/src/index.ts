@@ -5,7 +5,7 @@ import { Server } from 'socket.io';
 import { randomInt } from 'node:crypto';
 import { resolve } from 'node:path';
 
-type Player = { id: string; nickname: string };
+type Player = { id: string; nickname: string; score: number };
 type Room = { code: string; hostId: string; players: Player[] };
 const app = express();
 app.use(cors());
@@ -42,7 +42,7 @@ io.on('connection', socket => {
     if (!nickname) return ack?.({ok:false,error:'Введите имя.'});
     if (room.players.length >= 10) return ack?.({ok:false,error:'В комнате уже максимум 10 игроков.'});
     if (room.players.some(p=>p.nickname.toLowerCase()===nickname.toLowerCase())) return ack?.({ok:false,error:'Это имя уже занято. Выберите другое.'});
-    room.players.push({id:socket.id,nickname}); socket.join(code); socketRoom.set(socket.id,code);
+    room.players.push({id:socket.id,nickname,score:0}); socket.join(code); socketRoom.set(socket.id,code);
     ack?.({ok:true,room:snapshot(room)}); publish(room);
   });
   socket.on('disconnect', () => {
