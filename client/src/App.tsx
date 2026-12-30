@@ -154,7 +154,8 @@ function readMidiNotes(buffer:ArrayBuffer): MidiNote[] {
   for(let t=0;t<tracks && p<b.length;t++){
     if(str(4)!=='MTrk') throw new Error('Повреждён MIDI-трек');
     const len=u32(), end=p+len; let tick=0, tempo=500000, running=0, seconds=0, lastTick=0;
-    const active=new Map<string,{pitch:number;start:number;velocity:number}>();
+    const active=new Map<string,{pitch:number;start:number;velocity:number;instrument:number}>();
+     const programs=new Map<number,number>();
     const variable=()=>{let v=0,c=0;do{c=b[p++];v=(v<<7)|(c&127);}while(c&128&&p<end);return v;};
     while(p<end){
       const delta=variable(); tick+=delta; seconds+=(tick-lastTick)*tempo/1000000/division; lastTick=tick;
