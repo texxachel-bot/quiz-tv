@@ -3,8 +3,10 @@ import { QRCodeSVG } from 'qrcode.react';
 import { io, Socket } from 'socket.io-client';
 
 type Player = { id: string; nickname: string; score: number };
-type RoomSnapshot = { code: string; players: Player[] };
+type RoomSnapshot = { code: string; players: Player[]; gameMode?: 'quiz' | 'music' };
 type Ack = { ok: boolean; room?: RoomSnapshot; error?: string };
+type MusicState = {started:boolean;finished:boolean;trackIndex:number;totalTracks:number;category:string;active:boolean;firstBuzz:string|null;submittedAnswer:string|null;attempted:string[];revealed:boolean;title:string|null;artist:string|null};
+type MusicTrack = {file:File;title:string;artist:string;url:string};
 type AuctionState = { players:string[]; passed:string[]; currentTurn:string; currentBid:number; highestBidder:string|null };
 type GameState = { started:boolean; finished?:boolean; question:{category:number;question:number;text:string;answer:string;value:number;firstBuzz:string|null;submittedAnswer:string|null;attempted:string[];endsAt:number}|null; used:string[]; auction:AuctionState|null };
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || window.location.origin.replace(':5173', ':3001');
@@ -75,6 +77,13 @@ const CATEGORIES = [
 export default function App() {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
+  const [selectedMode, setSelectedMode] = useState<'quiz' | 'music'>('quiz');
+  const [musicTracks, setMusicTracks] = useState<MusicTrack[]>([]);
+  const [musicCategory, setMusicCategory] = useState('Смешанная подборка');
+  const [activeTrackIndex, setActiveTrackIndex] = useState(0);
+  const [musicState, setMusicState] = useState<MusicState>({started:false,finished:false,trackIndex:-1,totalTracks:0,category:'',active:false,firstBuzz:null,submittedAnswer:null,attempted:[],revealed:false,title:null,artist:null});
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const playTimerRef = useRef<number | undefined>(undefined);
   const [nickname, setNickname] = useState('');
   const [answerText, setAnswerText] = useState('');
   const [listening, setListening] = useState(false);
@@ -100,6 +109,7 @@ export default function App() {
     s.on('disconnect', () => setStatus('Связь потеряна. Переподключаемся…'));
     s.on('connect_error', () => setStatus('Не удалось подключиться к серверу'));
     s.on('room:players', setRoom);
+    s.on('music:state', (m:MusicState) => { setMusicState(m); setGameStarted(m.started); if (!m.firstBuzz) setAnswerText(''); });
     s.on('game:state', (g:GameState) => { setGameState(g); if (!g.question || !g.question.firstBuzz) setAnswerText(''); setGameStarted(g.started); setUsed(g.used || []); setRound((g.used || []).length >= 25 ? 1 : 0); if (!g.question) setSelected(null); else setSelected({category:g.question.category,question:g.question.question}); });
     return () => { s.disconnect(); };
   }, []);
@@ -128,11 +138,38 @@ export default function App() {
   const create = () => {
     if (!socket?.connected || busy) return;
     setBusy(true); setError('');
-    socket.emit('room:create', (r: Ack) => {
+    socket.emit('room:create', { gameMode: selectedMode }, (r: Ack) => {
       setBusy(false);
       if (!r.ok || !r.room) setError(r.error || 'Не удалось создать комнату');
       else setRoom(r.room);
     });
+  };
+  const loadMusicFiles = (files:FileList | null) => {
+    if (!files) return;
+    const picked=Array.from(files).slice(0,100).map(file=>{
+      const base=file.name.replace(/\.[^.]+$/,'');
+      const parts=base.split(' - ');
+      return {file,title:(parts.length>1?parts.slice(1).join(' - '):base).slice(0,160),artist:(parts.length>1?parts[0]:'').slice(0,120),url:URL.createObjectURL(file)};
+    });
+    setMusicTracks(picked); setActiveTrackIndex(0); setError('');
+  };
+  const playMusicTrack = () => {
+    const track=musicTracks[activeTrackIndex]; if (!track || !socket?.connected) return;
+    const audio=audioRef.current; if (!audio) return;
+    if (playTimerRef.current) window.clearTimeout(playTimerRef.current);
+    audio.pause(); audio.src=track.url; audio.currentTime=0;
+    audio.play().then(()=>{playTimerRef.current=window.setTimeout(()=>audio.pause(),8000);}).catch(()=>setError('Браузер не разрешил воспроизведение. Нажми кнопку ещё раз.'));
+    socket.emit('music:play',{index:activeTrackIndex,title:track.title,artist:track.artist,category:musicCategory},(r:Ack)=>{
+      if (!r.ok) {audio.pause();setError(r.error||'Не удалось начать фрагмент');}
+    });
+  };
+  const nextMusicTrack = () => {
+    if (playTimerRef.current) window.clearTimeout(playTimerRef.current); audioRef.current?.pause();
+    setActiveTrackIndex(i=>Math.min(i+1,Math.max(0,musicTracks.length-1)));
+    socket?.emit('music:next',(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось переключить фрагмент');});
+  };
+  const startMusicGame = () => {
+    socket?.emit('music:start',{totalTracks:musicTracks.length,category:musicCategory},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось начать музыкальную игру');});
   };
   const join = () => {
     const name = nickname.trim().slice(0, 20);
@@ -147,11 +184,26 @@ export default function App() {
   if (joining) return <main className="phone-shell"><section className="panel phone-panel">
     <div className="eyebrow">ШЕВЧЕНКО LIFE</div><h1>Войти в игру</h1><p className="muted">Комната <b>{code}</b></p>
     {!room ? <><label htmlFor="nickname">Твоё имя</label><input id="nickname" value={nickname} maxLength={20} onChange={e => setNickname(e.target.value)} placeholder="Например, Катя"/><button disabled={!nickname.trim() || !socket?.connected || busy} onClick={join}>{busy ? 'Подключаем…' : 'Присоединиться'}</button></> :
-      <div className="joined"><div className="success-mark">✓</div><h2>Ты в игре, {nickname}!</h2>{gameState.auction ? <div className="auction-phone"><h2>АУКЦИОН</h2><p>Текущая ставка: <b>{gameState.auction.currentBid} баллов</b></p>{gameState.auction.currentTurn===socket?.id ? <><p>Ваш ход. Повысить на 100 баллов или выйти?</p><button disabled={(room?.players.find(p=>p.id===socket?.id)?.score ?? 0)<gameState.auction.currentBid+100} onClick={()=>socket?.emit('game:auction:bid',(r:Ack)=>{if(!r.ok)setError(r.error||'Ставка не принята');})}>ПОВЫСИТЬ НА 100</button><button className="secondary-button" onClick={()=>socket?.emit('game:auction:pass',(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось выйти');})}>ПАС</button></> : <p>Ходит: {room?.players.find(p=>p.id===gameState.auction?.currentTurn)?.nickname || 'игрок'}. Ждите своей очереди.</p>}</div> : gameState.started && gameState.question ? <><p className="phone-question">{gameState.question.text}</p>{gameState.question.firstBuzz === socket?.id ? <><p>Ты отвечаешь! Введи ответ:</p><textarea className="answer-input" value={answerText} maxLength={200} onChange={e=>setAnswerText(e.target.value)} placeholder="Напиши свой ответ…"/><button type="button" className="voice-button" onClick={toggleVoiceInput}>{listening ? "ОСТАНОВИТЬ МИКРОФОН" : "🎙️ ОТВЕТИТЬ ГОЛОСОМ"}</button><button disabled={!socket?.connected || !answerText.trim()} onClick={()=>socket?.emit('game:answer',{answer:answerText.trim()},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось отправить ответ');else setError('Ответ отправлен. Жди решения на телевизоре.');})}>ОТПРАВИТЬ ОТВЕТ</button></> : gameState.question.firstBuzz ? <p>Игрок уже отвечает. Жди следующего вопроса или перехвата.</p> : <><p>Знаешь ответ? Нажми кнопку!</p><button disabled={!socket?.connected || gameState.question.attempted.includes(socket.id || '')} onClick={()=>socket?.emit('game:buzz')}>ЗНАЮ!</button></>}</> : <p>Ожидай вопрос на телевизоре.</p>}<div className="player-list">{room.players.map(p => <div className="player" key={p.id}>{p.nickname}<span>{p.score ?? 0} баллов</span></div>)}</div></div>}
+      <div className="joined"><div className="success-mark">✓</div><h2>Ты в игре, {nickname}!</h2>{room.gameMode==='music' ? (musicState.started ? <div className="music-phone"><h2>УГАДАЙ МЕЛОДИЮ</h2>{musicState.finished ? <p>Игра окончена. Смотри результаты на телевизоре.</p> : musicState.revealed ? <div className="answer-reveal">Ответ: <b>{musicState.title}</b>{musicState.artist ? ' — '+musicState.artist : ''}</div> : musicState.active ? musicState.firstBuzz===socket?.id ? <><p>Ты первым нажал кнопку! Напиши название песни или исполнителя:</p><textarea className="answer-input" value={answerText} maxLength={200} onChange={e=>setAnswerText(e.target.value)} placeholder="Название или исполнитель"/><button disabled={!answerText.trim()} onClick={()=>socket?.emit('music:answer',{answer:answerText.trim()},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось отправить ответ');else setError('Ответ отправлен ведущему.');})}>ОТПРАВИТЬ</button></> : musicState.firstBuzz ? <p>Первым отвечает другой игрок. Ждите следующего фрагмента.</p> : <><p>Слушай фрагмент и угадывай!</p><button disabled={musicState.attempted.includes(socket?.id||'')} onClick={()=>socket?.emit('music:buzz',(r:Ack)=>{if(!r.ok)setError(r.error||'Кнопка недоступна');})}>ЗНАЮ!</button></> : <p>Ведущий готовит следующий фрагмент.</p>}</div> : <p>Ведущий загружает музыку. Скоро начнём.</p>) : gameState.auction ? <div className="auction-phone"><h2>АУКЦИОН</h2><p>Текущая ставка: <b>{gameState.auction.currentBid} баллов</b></p>{gameState.auction.currentTurn===socket?.id ? <><p>Ваш ход. Повысить на 100 баллов или выйти?</p><button disabled={(room?.players.find(p=>p.id===socket?.id)?.score ?? 0)<gameState.auction.currentBid+100} onClick={()=>socket?.emit('game:auction:bid',(r:Ack)=>{if(!r.ok)setError(r.error||'Ставка не принята');})}>ПОВЫСИТЬ НА 100</button><button className="secondary-button" onClick={()=>socket?.emit('game:auction:pass',(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось выйти');})}>ПАС</button></> : <p>Ходит: {room?.players.find(p=>p.id===gameState.auction?.currentTurn)?.nickname || 'игрок'}. Ждите своей очереди.</p>}</div> : gameState.started && gameState.question ? <><p className="phone-question">{gameState.question.text}</p>{gameState.question.firstBuzz === socket?.id ? <><p>Ты отвечаешь! Введи ответ:</p><textarea className="answer-input" value={answerText} maxLength={200} onChange={e=>setAnswerText(e.target.value)} placeholder="Напиши свой ответ…"/><button type="button" className="voice-button" onClick={toggleVoiceInput}>{listening ? "ОСТАНОВИТЬ МИКРОФОН" : "🎙️ ОТВЕТИТЬ ГОЛОСОМ"}</button><button disabled={!socket?.connected || !answerText.trim()} onClick={()=>socket?.emit('game:answer',{answer:answerText.trim()},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось отправить ответ');else setError('Ответ отправлен. Жди решения на телевизоре.');})}>ОТПРАВИТЬ ОТВЕТ</button></> : gameState.question.firstBuzz ? <p>Игрок уже отвечает. Жди следующего вопроса или перехвата.</p> : <><p>Знаешь ответ? Нажми кнопку!</p><button disabled={!socket?.connected || gameState.question.attempted.includes(socket.id || '')} onClick={()=>socket?.emit('game:buzz')}>ЗНАЮ!</button></>}</> : <p>Ожидай вопрос на телевизоре.</p>}<div className="player-list">{room.players.map(p => <div className="player" key={p.id}>{p.nickname}<span>{p.score ?? 0} баллов</span></div>)}</div></div>}
     {error && <p className="error">{error}</p>}<p className="connection">{status}</p>
   </section></main>;
   const invite = room ? location.origin + '/join/' + room.code : '';
   const speakWrongAnswer = () => { const spoken = gameState.question?.submittedAnswer || 'Такой версии мы ещё не слышали'; const lines = ['Смелая версия! Но сегодня наука решила поспорить.','Ответ интересный. Жаль, правильный ответ живёт в другой вселенной.','Почти попали… если считать от обратного.','Звучало уверенно! Осталось договориться с правильным ответом.']; const joke = lines[Math.floor(Math.random()*lines.length)] + ' Ваш ответ: ' + spoken; if ('speechSynthesis' in window) { window.speechSynthesis.cancel(); const utterance = new SpeechSynthesisUtterance(joke); utterance.lang='ru-RU'; utterance.rate=0.95; window.speechSynthesis.speak(utterance); } setError(joke); };
+  if (room?.gameMode==='music' && gameStarted) return <main className="tv-shell game-shell music-shell">
+    <header className="topbar"><div className="brand">ШЕВЧЕНКО <span>life</span></div><div className="connection">КОМНАТА {room.code}</div></header>
+    <div className="game-heading"><div className="eyebrow">СЕМЕЙНАЯ МУЗЫКАЛЬНАЯ ИГРА</div><h1>Угадай мелодию</h1><p className="muted">{musicState.category} · фрагмент {Math.max(0,musicState.trackIndex+1)} из {musicTracks.length}</p></div>
+    <section className="score-strip">{room.players.map((p,i)=><div className="score-chip" key={p.id}><span>{i+1}. {p.nickname}</span><b>{p.score}</b></div>)}</section>
+    <section className="music-host-card"><audio ref={audioRef} preload="auto"/>
+      <h2>{musicState.revealed ? 'Ответ' : musicState.active ? 'Слушаем фрагмент' : 'Подготовка следующего фрагмента'}</h2>
+      {musicState.firstBuzz && <div className="submitted-answer"><div>{room.players.find(p=>p.id===musicState.firstBuzz)?.nickname} отвечает</div>{musicState.submittedAnswer || 'Игрок вводит ответ на телефоне…'}</div>}
+      {musicState.revealed && <div className="answer-reveal">{musicState.title}{musicState.artist ? ' — '+musicState.artist : ''}</div>}
+      <div className="muted">Выбран файл: {musicTracks[activeTrackIndex]?.file.name || 'не выбран'}</div>
+      <div className="question-actions"><button disabled={!musicTracks.length} onClick={playMusicTrack}>Воспроизвести 8 секунд</button>
+        {musicState.firstBuzz && musicState.submittedAnswer && <><button onClick={()=>socket?.emit('music:judge',{result:'correct'},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось принять ответ');})}>Верно · +100</button><button className="secondary-button" onClick={()=>socket?.emit('music:judge',{result:'wrong'},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось отклонить ответ');})}>Неверно · −50</button></>}
+        <button className="secondary-button" onClick={()=>socket?.emit('music:reveal',(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось открыть ответ');})}>Показать ответ</button>
+        <button className="secondary-button" disabled={activeTrackIndex>=musicTracks.length-1} onClick={nextMusicTrack}>Следующий фрагмент</button><button className="secondary-button" onClick={()=>socket?.emit('music:finish',(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось завершить игру');})}>Завершить игру</button></div>
+      {error && <p className="error">{error}</p>}<p className="muted">Игроки нажимают «Знаю!» на телефонах. Верный ответ: +100 баллов, неверный: −50 баллов.</p>
+    </section></main>;
   if (gameStarted && room && gameState.finished) { const best=Math.max(...room.players.map(p=>p.score)); const winners=room.players.filter(p=>p.score===best); return <main className="tv-shell final-shell"><div className="confetti">{Array.from({length:36},(_,i)=><i key={i} style={{left:(i*17)%100+'%',animationDelay:(i%9)*0.18+'s',transform:'rotate('+(i*37)+'deg)'}}/>)}</div><div className="final-card"><div className="eyebrow">ШЕВЧЕНКО LIFE · ИГРА ОКОНЧЕНА</div><div className="trophy">🏆</div><h1>{winners.length===1?'Победитель!':'У нас ничья!'}</h1><h2>{winners.map(p=>p.nickname).join(' и ')}</h2><div className="final-score">{best} баллов</div><div className="final-list">{[...room.players].sort((a,b)=>b.score-a.score).map(p=><div className="player" key={p.id}>{p.nickname}<span>{p.score} баллов</span></div>)}</div><p className="muted">{winners.length>1?'Победу разделили несколько игроков.':'Поздравляем с победой!'}</p></div></main>; }
   if (gameStarted && room) return <main className="tv-shell game-shell">
     <header className="topbar"><div className="brand">ШЕВЧЕНКО <span>life</span></div><div className="connection">КОМНАТА {room.code}</div></header>
@@ -166,11 +218,11 @@ export default function App() {
   return <main className="tv-shell">
     <header className="topbar"><div className="brand">ШЕВЧЕНКО <span>life</span></div><div className="connection">{status}</div></header>
     <section className="hero"><div className="eyebrow">ВИКТОРИНА ДЛЯ ДРУЗЕЙ И СЕМЬИ</div><h1>Проверь, кто здесь<br/><span>самый эрудированный</span></h1><p className="muted">Подключите телефоны и играйте вместе на большом экране.</p></section>
-    {!room ? <section className="panel create-panel"><div className="qr-placeholder">?</div><div><h2>Создайте игровую комнату</h2><p className="muted">После создания появится QR-код для подключения игроков.</p><button disabled={!socket?.connected || busy} onClick={create}>{busy ? 'Создаём…' : 'Создать комнату'}</button>{error && <p className="error">{error}</p>}</div></section> :
+    {!room ? <section className="panel create-panel"><div className="qr-placeholder">?</div><div><h2>Выберите игру</h2><div className="mode-picker"><button className={selectedMode==='quiz'?'mode-option active':'mode-option'} onClick={()=>setSelectedMode('quiz')}>Викторина</button><button className={selectedMode==='music'?'mode-option active':'mode-option'} onClick={()=>setSelectedMode('music')}>Угадай мелодию</button></div>{selectedMode==='quiz' ? <p className="muted">Вопросы, ответы и соревнование на знания.</p> : <><p className="muted">Выбери свои аудиофайлы. Телевизор проигрывает фрагмент по 8 секунд.</p><label className="music-file-label">Аудиофайлы<input type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" multiple onChange={e=>loadMusicFiles(e.target.files)}/></label><label className="music-file-label">Категория<select value={musicCategory} onChange={e=>setMusicCategory(e.target.value)}><option>Смешанная подборка</option><option>Хиты 90-х и 2000-х</option><option>Песни из мультфильмов</option><option>Музыка из кино</option><option>Музыка из сериалов</option></select></label><p className="muted">Выбрано файлов: {musicTracks.length}. Названия файлов лучше оформить «Исполнитель - Название.mp3».</p></>}<button disabled={!socket?.connected || busy} onClick={create}>{busy ? 'Создаём…' : 'Создать комнату'}</button>{error && <p className="error">{error}</p>}</div></section> :
       <section className="lobby"><div className="panel invite-panel"><div><div className="eyebrow">КОД КОМНАТЫ</div><div className="room-code">{room.code}</div><p className="muted">Наведите камеру телефона на QR-код</p></div><div className="qr-card"><QRCodeSVG value={invite} size={190} level="M"/></div><div className="invite-link">{invite}</div></div>
       <div className="panel players-panel"><div className="players-heading"><div><div className="eyebrow">ИГРОВОЕ ТАБЛО</div><h2>Участники и счёт</h2></div><div className="player-count">{room.players.length}/10</div></div>
       {room.players.length === 0 ? <div className="empty-state">Пока никто не подключился. Отсканируйте QR-код телефоном.</div> : <div className="player-grid">{room.players.map((p,i)=><div className="player-card" key={p.id}><div className="player-name"><span className="player-number">{i+1}</span>{p.nickname}</div><div className="player-score"><strong>{p.score ?? 0}</strong><span>баллов</span></div></div>)}</div>}
-      <div className="waiting-note">{room.players.length >= 2 ? 'Минимум игроков набран. Можно начинать викторину.' : 'Для начала игры нужно минимум 2 игрока.'}</div><button className="start-game-button" disabled={room.players.length<2} onClick={()=>socket?.emit('game:start', {}, (r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось начать игру');})}>Начать викторину</button></div></section>}
+      {room.gameMode==='music' ? <><div className="waiting-note">{room.players.length>=2?'Игроки подключились. Можно начинать.':'Для начала нужно минимум 2 игрока.'} Выбрано аудиофайлов: {musicTracks.length}.</div><button className="start-game-button" disabled={room.players.length<2 || musicTracks.length===0} onClick={startMusicGame}>Начать «Угадай мелодию»</button></> : <><div className="waiting-note">{room.players.length >= 2 ? 'Минимум игроков набран. Можно начинать викторину.' : 'Для начала игры нужно минимум 2 игрока.'}</div><button className="start-game-button" disabled={room.players.length<2} onClick={()=>socket?.emit('game:start', {}, (r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось начать игру');})}>Начать викторину</button></>}</div></section>}
     <footer>Шевченко life · Игровое табло</footer>
   </main>;
 }

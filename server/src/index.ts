@@ -27,7 +27,8 @@ function settleAuction(room: Room) {
   room.game.question = { ...TIE_QUESTION, value: a.currentBid, firstBuzz: winner, submittedAnswer: null, attempted: [], endsAt: 0 };
   publishGame(room);
 }
-type Room = { code: string; hostId: string; players: Player[]; game: GameState };
+type MusicState = { started:boolean; finished:boolean; trackIndex:number; totalTracks:number; category:string; active:boolean; firstBuzz:string|null; submittedAnswer:string|null; attempted:string[]; revealed:boolean; answerTitle:string; answerArtist:string };
+type Room = { code: string; hostId: string; players: Player[]; gameMode: 'quiz' | 'music'; game: GameState; music: MusicState };
 const app = express();
 app.use(cors());
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'quiz-tv-server' }));
@@ -46,13 +47,17 @@ const io = new Server(httpServer, { cors: { origin: '*', methods: ['GET','POST']
 const rooms = new Map<string, Room>();
 const socketRoom = new Map<string, string>();
 function makeCode() { const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return Array.from({length:5},()=>chars[randomInt(chars.length)]).join(''); }
-function snapshot(room: Room) { return { code: room.code, players: room.players.map(({id,nickname,score})=>({id,nickname,score})) }; }
+function snapshot(room: Room) { return { code: room.code, gameMode: room.gameMode, players: room.players.map(({id,nickname,score})=>({id,nickname,score})) }; }
 function publish(room: Room) { io.to(room.code).emit('room:players', snapshot(room)); }
 function publishGame(room: Room) { io.to(room.code).emit('game:state', room.game); }
+function publishMusic(room: Room) {
+  const m=room.music;
+  io.to(room.code).emit('music:state', {started:m.started,finished:m.finished,trackIndex:m.trackIndex,totalTracks:m.totalTracks,category:m.category,active:m.active,firstBuzz:m.firstBuzz,submittedAnswer:m.submittedAnswer,attempted:m.attempted,revealed:m.revealed,title:m.revealed?m.answerTitle:null,artist:m.revealed?m.answerArtist:null});
+}
 io.on('connection', socket => {
-  socket.on('room:create', (ack?: (result: unknown)=>void) => {
+  socket.on('room:create', (payload: {gameMode?: 'quiz' | 'music'} = {}, ack?: (result: unknown)=>void) => {
     let code = makeCode(); while (rooms.has(code)) code = makeCode();
-    const room: Room = { code, hostId: socket.id, players: [], game: { started: false, finished: false, question: null, used: [], auction: null } };
+    const room: Room = { code, hostId: socket.id, players: [], gameMode: payload?.gameMode === 'music' ? 'music' : 'quiz', game: { started: false, finished: false, question: null, used: [], auction: null }, music: {started:false,finished:false,trackIndex:-1,totalTracks:0,category:'',active:false,firstBuzz:null,submittedAnswer:null,attempted:[],revealed:false,answerTitle:'',answerArtist:''} };
     rooms.set(code, room); socket.join(code); socketRoom.set(socket.id, code);
     ack?.({ok:true, room:snapshot(room)});
   });
@@ -65,11 +70,12 @@ io.on('connection', socket => {
     if (room.players.length >= 10) return ack?.({ok:false,error:'В комнате уже максимум 10 игроков.'});
     if (room.players.some(p=>p.nickname.toLowerCase()===nickname.toLowerCase())) return ack?.({ok:false,error:'Это имя уже занято. Выберите другое.'});
     room.players.push({id:socket.id,nickname,score:0}); socket.join(code); socketRoom.set(socket.id,code);
-    ack?.({ok:true,room:snapshot(room)}); publish(room);
+    ack?.({ok:true,room:snapshot(room)}); publish(room); publishMusic(room);
   });
   socket.on('game:start', (_payload: unknown, ack?: (result: unknown)=>void) => {
     const code = socketRoom.get(socket.id); const room = code ? rooms.get(code) : undefined;
     if (!room || room.hostId !== socket.id) return ack?.({ok:false,error:'Только организатор может начать игру.'});
+    if (room.gameMode !== 'quiz') return ack?.({ok:false,error:'Для этой комнаты выбран музыкальный режим.'});
     if (room.players.length < 2) return ack?.({ok:false,error:'Нужно минимум 2 игрока.'});
     room.game.started = true; room.game.finished = false; room.game.auction = null; publishGame(room); ack?.({ok:true});
   });
@@ -155,6 +161,69 @@ io.on('connection', socket => {
       }
     }
     publish(room); publishGame(room); ack?.({ok:true});
+  });
+
+  socket.on('music:start', (payload: {totalTracks?:number;category?:string}, ack?: (result:unknown)=>void) => {
+    const code=socketRoom.get(socket.id); const room=code?rooms.get(code):undefined;
+    if (!room || room.hostId!==socket.id || room.gameMode!=='music') return ack?.({ok:false,error:'Музыкальную игру может запустить только организатор.'});
+    const total=Math.max(0,Math.min(100,Math.floor(Number(payload?.totalTracks)||0)));
+    if (room.players.length<2) return ack?.({ok:false,error:'Нужно минимум 2 игрока.'});
+    if (!total) return ack?.({ok:false,error:'Сначала выберите аудиофайлы на телевизоре.'});
+    room.music={started:true,finished:false,trackIndex:-1,totalTracks:total,category:String(payload?.category||'Смешанная подборка').slice(0,80),active:false,firstBuzz:null,submittedAnswer:null,attempted:[],revealed:false,answerTitle:'',answerArtist:''};
+    publishMusic(room); ack?.({ok:true});
+  });
+  socket.on('music:play', (payload: {index:number;title:string;artist?:string;category?:string}, ack?: (result:unknown)=>void) => {
+    const code=socketRoom.get(socket.id); const room=code?rooms.get(code):undefined;
+    if (!room || room.hostId!==socket.id || !room.music.started) return ack?.({ok:false,error:'Музыкальная игра ещё не запущена.'});
+    const index=Math.floor(Number(payload?.index));
+    const title=String(payload?.title||'').trim().slice(0,160);
+    if (!title || index<0 || index>=room.music.totalTracks) return ack?.({ok:false,error:'Проверьте выбранный аудиофайл.'});
+    room.music.trackIndex=index; room.music.category=String(payload?.category||room.music.category).slice(0,80);
+    room.music.answerTitle=title; room.music.answerArtist=String(payload?.artist||'').slice(0,120);
+    room.music.active=true; room.music.firstBuzz=null; room.music.submittedAnswer=null; room.music.attempted=[]; room.music.revealed=false;
+    publishMusic(room); ack?.({ok:true});
+  });
+  socket.on('music:buzz', (ack?: (result:unknown)=>void) => {
+    const code=socketRoom.get(socket.id); const room=code?rooms.get(code):undefined; const m=room?.music;
+    if (!room || !m?.started || !m.active || m.revealed) return ack?.({ok:false,error:'Сейчас нет активного музыкального раунда.'});
+    if (!room.players.some(p=>p.id===socket.id)) return ack?.({ok:false,error:'Только игроки могут отвечать.'});
+    if (m.firstBuzz || m.attempted.includes(socket.id)) return ack?.({ok:false,error:'Кнопка сейчас недоступна.'});
+    m.firstBuzz=socket.id; publishMusic(room); ack?.({ok:true});
+  });
+  socket.on('music:answer', (payload: {answer?:string}, ack?: (result:unknown)=>void) => {
+    const code=socketRoom.get(socket.id); const room=code?rooms.get(code):undefined; const m=room?.music;
+    if (!room || !m?.active || m.firstBuzz!==socket.id) return ack?.({ok:false,error:'Сейчас не ваша очередь отвечать.'});
+    const answer=String(payload?.answer||'').trim().slice(0,200);
+    if (!answer) return ack?.({ok:false,error:'Введите название песни или исполнителя.'});
+    m.submittedAnswer=answer; publishMusic(room); ack?.({ok:true});
+  });
+  socket.on('music:judge', (payload: {result:'correct'|'wrong'}, ack?: (result:unknown)=>void) => {
+    const code=socketRoom.get(socket.id); const room=code?rooms.get(code):undefined; const m=room?.music;
+    if (!room || room.hostId!==socket.id || !m?.active || !m.firstBuzz) return ack?.({ok:false,error:'Нет ответа для проверки.'});
+    const player=room.players.find(p=>p.id===m.firstBuzz);
+    if (!player) {m.firstBuzz=null;m.submittedAnswer=null;publishMusic(room);return ack?.({ok:false,error:'Игрок отключился.'});}
+    if (payload?.result==='correct') { player.score+=100; m.active=false; m.revealed=true; }
+    else { player.score=Math.max(0,player.score-50); m.attempted.push(player.id); m.firstBuzz=null; m.submittedAnswer=null; if (room.players.every(p=>m.attempted.includes(p.id))) {m.active=false;m.revealed=true;} }
+    publish(room); publishMusic(room); ack?.({ok:true});
+  });
+
+  socket.on('music:next', (ack?: (result:unknown)=>void) => {
+    const code=socketRoom.get(socket.id); const room=code?rooms.get(code):undefined;
+    if (!room || room.hostId!==socket.id || !room.music.started) return ack?.({ok:false,error:'Только организатор может переключать фрагменты.'});
+    room.music.active=false; room.music.firstBuzz=null; room.music.submittedAnswer=null; room.music.attempted=[]; room.music.revealed=false; room.music.answerTitle=''; room.music.answerArtist='';
+    publishMusic(room); ack?.({ok:true});
+  });
+  socket.on('music:reveal', (ack?: (result:unknown)=>void) => {
+    const code=socketRoom.get(socket.id); const room=code?rooms.get(code):undefined;
+    if (!room || room.hostId!==socket.id || !room.music.started) return ack?.({ok:false,error:'Только организатор может открыть ответ.'});
+    room.music.active=false; room.music.revealed=true; publishMusic(room); ack?.({ok:true});
+  });
+  socket.on('music:finish', (ack?: (result:unknown)=>void) => {
+    const code=socketRoom.get(socket.id); const room=code?rooms.get(code):undefined;
+    if (!room || room.hostId!==socket.id || room.gameMode!=='music') return ack?.({ok:false,error:'Только организатор может завершить игру.'});
+    room.music.active=false; room.music.finished=true; room.music.revealed=true;
+    room.game.started=true; room.game.finished=true;
+    publishMusic(room); publishGame(room); ack?.({ok:true});
   });
   socket.on('disconnect', () => {
     const code = socketRoom.get(socket.id); if (!code) return;
