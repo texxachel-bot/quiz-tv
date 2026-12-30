@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { io, Socket } from 'socket.io-client';
 
@@ -50,6 +50,8 @@ export default function App() {
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
   const [nickname, setNickname] = useState('');
   const [answerText, setAnswerText] = useState('');
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef<any>(null);
   const [status, setStatus] = useState('Подключение к серверу…');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -73,6 +75,28 @@ export default function App() {
     s.on('game:state', (g:GameState) => { setGameState(g); if (!g.question || !g.question.firstBuzz) setAnswerText(''); setGameStarted(g.started); setUsed(g.used || []); if (!g.question) setSelected(null); else setSelected({category:g.question.category,question:g.question.question}); });
     return () => { s.disconnect(); };
   }, []);
+  const toggleVoiceInput = () => {
+    if (listening) { recognitionRef.current?.stop(); setListening(false); return; }
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) { setError('Голосовой ввод не поддерживается этим браузером. Используй клавиатуру или микрофон на клавиатуре.'); return; }
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'ru-RU';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.onstart = () => { setListening(true); setError(''); };
+    recognition.onresult = (event: any) => {
+      let transcript = '';
+      for (let i = 0; i < event.results.length; i++) transcript += event.results[i][0].transcript;
+      setAnswerText(transcript.trim());
+    };
+    recognition.onerror = (event: any) => {
+      setListening(false);
+      setError(event.error === 'not-allowed' ? 'Разреши браузеру доступ к микрофону.' : 'Не удалось распознать речь. Попробуй ещё раз.');
+    };
+    recognition.onend = () => setListening(false);
+    recognitionRef.current = recognition;
+    try { recognition.start(); } catch { setListening(false); setError('Не удалось включить микрофон. Попробуй ещё раз.'); }
+  };
   const create = () => {
     if (!socket?.connected || busy) return;
     setBusy(true); setError('');
@@ -95,7 +119,7 @@ export default function App() {
   if (joining) return <main className="phone-shell"><section className="panel phone-panel">
     <div className="eyebrow">ШЕВЧЕНКО LIFE</div><h1>Войти в игру</h1><p className="muted">Комната <b>{code}</b></p>
     {!room ? <><label htmlFor="nickname">Твоё имя</label><input id="nickname" value={nickname} maxLength={20} onChange={e => setNickname(e.target.value)} placeholder="Например, Катя"/><button disabled={!nickname.trim() || !socket?.connected || busy} onClick={join}>{busy ? 'Подключаем…' : 'Присоединиться'}</button></> :
-      <div className="joined"><div className="success-mark">✓</div><h2>Ты в игре, {nickname}!</h2>{gameState.started && gameState.question ? <><p className="phone-question">{gameState.question.text}</p>{gameState.question.firstBuzz === socket?.id ? <><p>Ты отвечаешь! Введи ответ:</p><textarea className="answer-input" value={answerText} maxLength={200} onChange={e=>setAnswerText(e.target.value)} placeholder="Напиши свой ответ…"/><button disabled={!socket?.connected || !answerText.trim()} onClick={()=>socket?.emit('game:answer',{answer:answerText.trim()},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось отправить ответ');else setError('Ответ отправлен. Жди решения на телевизоре.');})}>ОТПРАВИТЬ ОТВЕТ</button></> : gameState.question.firstBuzz ? <p>Игрок уже отвечает. Жди следующего вопроса или перехвата.</p> : <><p>Знаешь ответ? Нажми кнопку!</p><button disabled={!socket?.connected || gameState.question.attempted.includes(socket.id || '')} onClick={()=>socket?.emit('game:buzz')}>ЗНАЮ!</button></>}</> : <p>Ожидай вопрос на телевизоре.</p>}<div className="player-list">{room.players.map(p => <div className="player" key={p.id}>{p.nickname}<span>{p.score ?? 0} баллов</span></div>)}</div></div>}
+      <div className="joined"><div className="success-mark">✓</div><h2>Ты в игре, {nickname}!</h2>{gameState.started && gameState.question ? <><p className="phone-question">{gameState.question.text}</p>{gameState.question.firstBuzz === socket?.id ? <><p>Ты отвечаешь! Введи ответ:</p><textarea className="answer-input" value={answerText} maxLength={200} onChange={e=>setAnswerText(e.target.value)} placeholder="Напиши свой ответ…"/><button type="button" className="voice-button" onClick={toggleVoiceInput}>{listening ? "ОСТАНОВИТЬ МИКРОФОН" : "🎙️ ОТВЕТИТЬ ГОЛОСОМ"}</button><button disabled={!socket?.connected || !answerText.trim()} onClick={()=>socket?.emit('game:answer',{answer:answerText.trim()},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось отправить ответ');else setError('Ответ отправлен. Жди решения на телевизоре.');})}>ОТПРАВИТЬ ОТВЕТ</button></> : gameState.question.firstBuzz ? <p>Игрок уже отвечает. Жди следующего вопроса или перехвата.</p> : <><p>Знаешь ответ? Нажми кнопку!</p><button disabled={!socket?.connected || gameState.question.attempted.includes(socket.id || '')} onClick={()=>socket?.emit('game:buzz')}>ЗНАЮ!</button></>}</> : <p>Ожидай вопрос на телевизоре.</p>}<div className="player-list">{room.players.map(p => <div className="player" key={p.id}>{p.nickname}<span>{p.score ?? 0} баллов</span></div>)}</div></div>}
     {error && <p className="error">{error}</p>}<p className="connection">{status}</p>
   </section></main>;
   const invite = room ? location.origin + '/join/' + room.code : '';
