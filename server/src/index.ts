@@ -87,7 +87,10 @@ const MIDI_URLS: Record<string,string> = {
   'ru-a-ty-ne-letchik':'https://mzxbox.ru/midi/midiru-archive-2022-02-25/music_files/344.mid',
   'ru-20-let-spustya':'https://mzxbox.ru/midi/midiru-archive-2022-02-25/music_files/138.mid',
   'ru-ali-baba':'https://mzxbox.ru/midi/midiru-archive-2022-02-25/music_files/377.mid',
-  'ru-5-minut':'https://mzxbox.ru/midi/midiru-archive-2022-02-25/music_files/128.mid'
+  'ru-5-minut':'https://mzxbox.ru/midi/midiru-archive-2022-02-25/music_files/128.mid',
+  'kara-no-woman-no-cry':'https://midkar.com/Pop_Rock/N-R/no_woman_no_cry_bz3.mid',
+  'kara-oh-pretty-woman':'https://midkar.com/Pop_Rock/N-R/oh_pretty_woman_gr_kar.mid',
+  'kara-new-rules':'https://midkar.com/Pop_Rock/N-R/new_rules-kar_gc9.mid'
 };
 
 app.get('/api/midi/:slug', async (req,res) => {
