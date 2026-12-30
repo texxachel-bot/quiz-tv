@@ -135,6 +135,11 @@ const MUSIC_LIBRARY: Record<string, MusicTrack[]> = {
     {title:'Carol of the Bells',artist:'Николай Леонтович',slug:'carol-of-the-bells'},
     {title:'God Rest Ye Merry, Gentlemen',artist:'Английская народная песня',slug:'god-rest-ye-merry-gentlemen'},
   ],
+  'Караоке-аранжировки — тест': [
+    {title:'No Woman, No Cry',artist:'Bob Marley',slug:'kara-no-woman-no-cry'},
+    {title:'Oh, Pretty Woman',artist:'Roy Orbison',slug:'kara-oh-pretty-woman'},
+    {title:'New Rules',artist:'Dua Lipa',slug:'kara-new-rules'}
+  ],
   'Русские хиты — тест': [
     {title:'Beat Boom',artist:'Мумий Тролль',slug:'ru-beat-boom'},
     {title:'А ты не лётчик',artist:'Олег Газманов',slug:'ru-a-ty-ne-letchik'},
@@ -144,7 +149,7 @@ const MUSIC_LIBRARY: Record<string, MusicTrack[]> = {
   ],
   'Смешанная подборка': []
 };
-MUSIC_LIBRARY['Смешанная подборка'] = [...MUSIC_LIBRARY['Кино и мультфильмы'], ...MUSIC_LIBRARY['Детские и семейные'], ...MUSIC_LIBRARY['Знакомые мелодии'], ...MUSIC_LIBRARY['Праздничные и народные'], ...MUSIC_LIBRARY['Русские хиты — тест']];
+MUSIC_LIBRARY['Смешанная подборка'] = [...MUSIC_LIBRARY['Кино и мультфильмы'], ...MUSIC_LIBRARY['Детские и семейные'], ...MUSIC_LIBRARY['Знакомые мелодии'], ...MUSIC_LIBRARY['Праздничные и народные'], ...MUSIC_LIBRARY['Русские хиты — тест'], ...MUSIC_LIBRARY['Караоке-аранжировки — тест']];
 
 
 type MidiNote = { pitch:number; start:number; duration:number; velocity:number; instrument:number };
@@ -255,7 +260,7 @@ export default function App() {
         let cached=soundfontCache.get(program);
         if(!cached){
           const name=GM_INSTRUMENTS[program] || 'acoustic_grand_piano';
-          cached=Soundfont.instrument(ctx,name,{soundfont:'MusyngKite'});
+          cached=Soundfont.instrument(ctx,name,{soundfont:'FluidR3_GM'});
           soundfontCache.set(program,cached);
         }
         return [program,await cached] as const;
