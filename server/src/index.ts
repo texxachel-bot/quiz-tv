@@ -206,6 +206,13 @@ io.on('connection', socket => {
     else { player.score=Math.max(0,player.score-50); m.attempted.push(player.id); m.firstBuzz=null; m.submittedAnswer=null; if (room.players.every(p=>m.attempted.includes(p.id))) {m.active=false;m.revealed=true;} }
     publish(room); publishMusic(room); ack?.({ok:true});
   });
+
+  socket.on('music:next', (ack?: (result:unknown)=>void) => {
+    const code=socketRoom.get(socket.id); const room=code?rooms.get(code):undefined;
+    if (!room || room.hostId!==socket.id || !room.music.started) return ack?.({ok:false,error:'Только организатор может переключать фрагменты.'});
+    room.music.active=false; room.music.firstBuzz=null; room.music.submittedAnswer=null; room.music.attempted=[]; room.music.revealed=false; room.music.answerTitle=''; room.music.answerArtist='';
+    publishMusic(room); ack?.({ok:true});
+  });
   socket.on('music:reveal', (ack?: (result:unknown)=>void) => {
     const code=socketRoom.get(socket.id); const room=code?rooms.get(code):undefined;
     if (!room || room.hostId!==socket.id || !room.music.started) return ack?.({ok:false,error:'Только организатор может открыть ответ.'});
