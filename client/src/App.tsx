@@ -169,7 +169,6 @@ function readMidiNotes(buffer:ArrayBuffer): MidiNote[] {
 export default function App() {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
-  const [selectedMode, setSelectedMode] = useState<'quiz' | 'music'>('quiz');
   const [musicTracks, setMusicTracks] = useState<MusicTrack[]>(MUSIC_LIBRARY['Смешанная подборка']);
   const [musicCategory, setMusicCategory] = useState('Смешанная подборка');
   const [activeTrackIndex, setActiveTrackIndex] = useState(0);
@@ -231,7 +230,7 @@ export default function App() {
   const create = () => {
     if (!socket?.connected || busy) return;
     setBusy(true); setError('');
-    socket.emit('room:create', { gameMode: selectedMode }, (r: Ack) => {
+    socket.emit('room:create', { gameMode: 'quiz' }, (r: Ack) => {
       setBusy(false);
       if (!r.ok || !r.room) setError(r.error || 'Не удалось создать комнату');
       else setRoom(r.room);
@@ -335,7 +334,7 @@ export default function App() {
   return <main className="tv-shell">
     <header className="topbar"><div className="brand">ШЕВЧЕНКО <span>life</span></div><div className="connection">{status}</div></header>
     <section className="hero"><div className="eyebrow">ВИКТОРИНА ДЛЯ ДРУЗЕЙ И СЕМЬИ</div><h1>Проверь, кто здесь<br/><span>самый эрудированный</span></h1><p className="muted">Подключите телефоны и играйте вместе на большом экране.</p></section>
-    {!room ? <section className="panel create-panel"><div className="qr-placeholder">?</div><div><h2>Выберите игру</h2><div className="mode-picker"><button className={selectedMode==='quiz'?'mode-option active':'mode-option'} onClick={()=>setSelectedMode('quiz')}>Викторина</button><button className={selectedMode==='music'?'mode-option active':'mode-option'} onClick={()=>setSelectedMode('music')}>Угадай мелодию</button></div>{selectedMode==='quiz' ? <p className="muted">Вопросы, ответы и соревнование на знания.</p> : <><p className="muted">Мелодии звучат отдельными нотами на синтезаторе. После ответа показываем название и автора.</p><label className="music-file-label">Категория<select value={musicCategory} onChange={e=>{setMusicCategory(e.target.value);setMusicTracks(MUSIC_LIBRARY[e.target.value] || MUSIC_LIBRARY['Смешанная подборка']);setActiveTrackIndex(0);}}>{Object.keys(MUSIC_LIBRARY).map(name=><option key={name}>{name}</option>)}</select></label><p className="muted">В подборке: {musicTracks.length} мелодий. Для загрузки нот нужен интернет.</p></>}<button disabled={!socket?.connected || busy} onClick={create}>{busy ? 'Создаём…' : 'Создать комнату'}</button>{error && <p className="error">{error}</p>}</div></section> :
+    {!room ? <section className="panel create-panel"><div className="qr-placeholder">?</div><div><h2>Семейная викторина</h2><p className="muted">Создай комнату, подключи телефоны игроков и начинай соревнование на знания.</p><button disabled={!socket?.connected || busy} onClick={create}>{busy ? 'Создаём…' : 'Создать комнату'}</button>{error && <p className="error">{error}</p>}</div></section> :
       <section className="lobby"><div className="panel invite-panel"><div><div className="eyebrow">КОД КОМНАТЫ</div><div className="room-code">{room.code}</div><p className="muted">Наведите камеру телефона на QR-код</p></div><div className="qr-card"><QRCodeSVG value={invite} size={190} level="M"/></div><div className="invite-link">{invite}</div></div>
       <div className="panel players-panel"><div className="players-heading"><div><div className="eyebrow">ИГРОВОЕ ТАБЛО</div><h2>Участники и счёт</h2></div><div className="player-count">{room.players.length}/10</div></div>
       {room.players.length === 0 ? <div className="empty-state">Пока никто не подключился. Отсканируйте QR-код телефоном.</div> : <div className="player-grid">{room.players.map((p,i)=><div className="player-card" key={p.id}><div className="player-name"><span className="player-number">{i+1}</span>{p.nickname}</div><div className="player-score"><strong>{p.score ?? 0}</strong><span>баллов</span></div></div>)}</div>}
