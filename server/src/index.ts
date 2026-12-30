@@ -13,7 +13,7 @@ app.get('/health', (_req, res) => res.json({ ok: true, service: 'quiz-tv-server'
 
 // In production the same Node.js service serves the built React app.
 // This keeps the website and Socket.IO on one origin (no extra client URL config).
-const clientDist = resolve(process.cwd(), 'client/dist');
+const clientDist = resolve(process.cwd(), '../client/dist');
 app.use(express.static(clientDist));
 app.get('*', (_req, res) => {
   res.sendFile(resolve(clientDist, 'index.html'), (error) => {
