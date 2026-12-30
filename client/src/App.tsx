@@ -5,6 +5,8 @@ import { io, Socket } from 'socket.io-client';
 type Player = { id: string; nickname: string; score: number };
 type RoomSnapshot = { code: string; players: Player[]; gameMode?: 'quiz' | 'music' };
 type Ack = { ok: boolean; room?: RoomSnapshot; error?: string };
+type MusicState = {started:boolean;finished:boolean;trackIndex:number;totalTracks:number;category:string;active:boolean;firstBuzz:string|null;submittedAnswer:string|null;attempted:string[];revealed:boolean;title:string|null;artist:string|null};
+type MusicTrack = {file:File;title:string;artist:string;url:string};
 type AuctionState = { players:string[]; passed:string[]; currentTurn:string; currentBid:number; highestBidder:string|null };
 type GameState = { started:boolean; finished?:boolean; question:{category:number;question:number;text:string;answer:string;value:number;firstBuzz:string|null;submittedAnswer:string|null;attempted:string[];endsAt:number}|null; used:string[]; auction:AuctionState|null };
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || window.location.origin.replace(':5173', ':3001');
@@ -76,6 +78,12 @@ export default function App() {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
   const [selectedMode, setSelectedMode] = useState<'quiz' | 'music'>('quiz');
+  const [musicTracks, setMusicTracks] = useState<MusicTrack[]>([]);
+  const [musicCategory, setMusicCategory] = useState('Смешанная подборка');
+  const [activeTrackIndex, setActiveTrackIndex] = useState(0);
+  const [musicState, setMusicState] = useState<MusicState>({started:false,finished:false,trackIndex:-1,totalTracks:0,category:'',active:false,firstBuzz:null,submittedAnswer:null,attempted:[],revealed:false,title:null,artist:null});
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const playTimerRef = useRef<number | undefined>(undefined);
   const [nickname, setNickname] = useState('');
   const [answerText, setAnswerText] = useState('');
   const [listening, setListening] = useState(false);
@@ -101,6 +109,7 @@ export default function App() {
     s.on('disconnect', () => setStatus('Связь потеряна. Переподключаемся…'));
     s.on('connect_error', () => setStatus('Не удалось подключиться к серверу'));
     s.on('room:players', setRoom);
+    s.on('music:state', (m:MusicState) => { setMusicState(m); setGameStarted(m.started); if (!m.firstBuzz) setAnswerText(''); });
     s.on('game:state', (g:GameState) => { setGameState(g); if (!g.question || !g.question.firstBuzz) setAnswerText(''); setGameStarted(g.started); setUsed(g.used || []); setRound((g.used || []).length >= 25 ? 1 : 0); if (!g.question) setSelected(null); else setSelected({category:g.question.category,question:g.question.question}); });
     return () => { s.disconnect(); };
   }, []);
@@ -134,6 +143,33 @@ export default function App() {
       if (!r.ok || !r.room) setError(r.error || 'Не удалось создать комнату');
       else setRoom(r.room);
     });
+  };
+  const loadMusicFiles = (files:FileList | null) => {
+    if (!files) return;
+    const picked=Array.from(files).slice(0,100).map(file=>{
+      const base=file.name.replace(/\.[^.]+$/,'');
+      const parts=base.split(' - ');
+      return {file,title:(parts.length>1?parts.slice(1).join(' - '):base).slice(0,160),artist:(parts.length>1?parts[0]:'').slice(0,120),url:URL.createObjectURL(file)};
+    });
+    setMusicTracks(picked); setActiveTrackIndex(0); setError('');
+  };
+  const playMusicTrack = () => {
+    const track=musicTracks[activeTrackIndex]; if (!track || !socket?.connected) return;
+    socket.emit('music:play',{index:activeTrackIndex,title:track.title,artist:track.artist,category:musicCategory},(r:Ack)=>{
+      if (!r.ok) {setError(r.error||'Не удалось начать фрагмент');return;}
+      const audio=audioRef.current; if (!audio) return;
+      if (playTimerRef.current) window.clearTimeout(playTimerRef.current);
+      audio.pause(); audio.src=track.url; audio.currentTime=0;
+      audio.play().then(()=>{playTimerRef.current=window.setTimeout(()=>audio.pause(),8000);}).catch(()=>setError('Браузер не разрешил воспроизведение. Нажми кнопку ещё раз.'));
+    });
+  };
+  const nextMusicTrack = () => {
+    if (playTimerRef.current) window.clearTimeout(playTimerRef.current); audioRef.current?.pause();
+    setActiveTrackIndex(i=>Math.min(i+1,Math.max(0,musicTracks.length-1)));
+    socket?.emit('music:next',(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось переключить фрагмент');});
+  };
+  const startMusicGame = () => {
+    socket?.emit('music:start',{totalTracks:musicTracks.length,category:musicCategory},(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось начать музыкальную игру');});
   };
   const join = () => {
     const name = nickname.trim().slice(0, 20);
