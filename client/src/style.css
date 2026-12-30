@@ -16,3 +16,5 @@
 .auction-phone h2{margin:4px 0 12px;color:#c5bdff}
 .auction-phone p{line-height:1.5}
 .auction-phone button{margin:8px 0;min-height:58px;font-size:17px}
+
+.mode-picker{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0}.mode-option{background:#263451;box-shadow:none;border:1px solid #536184;padding:13px 10px}.mode-option.active{background:linear-gradient(135deg,#7c5cff,#4b7cff);border-color:#a99cff}.create-panel>div:last-child{min-width:0}
