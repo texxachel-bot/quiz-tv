@@ -241,7 +241,7 @@ function seededRandom(seed: number): () => number {
     let t = state;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14) >>> 0) / 4294967296);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
 
@@ -257,6 +257,7 @@ export function selectGameCategories(roomCode: string): QuestionCategory[] {
       ...question,
       value: VALUE_LEVELS[index]
     }));
+    if (category.name === 'Наука') selected.push({ value: 0, text: 'Как называется линия, соединяющая на карте точки с одинаковой температурой?', answer: 'Изотерма' });
     return { name: category.name, questions: selected };
   });
 }
