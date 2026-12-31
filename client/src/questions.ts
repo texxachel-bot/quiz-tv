@@ -216,8 +216,8 @@ const RAW: { name: string; items: RawItem[] }[] = [
     ['Какой прибор показывает время и обычно носится на запястье?','Часы']
   ]},
   { name: 'Фильмы и мультфильмы', items: [
-    { text: 'Назовите фильм по этому кадру.', answer: 'Малыш (The Kid)', kind: 'frame', imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/The_Kid_(1921)_-_8.jpg' },
-    { text: 'Из какого мультфильма этот кадр?', answer: 'Пароходик Вилли (Steamboat Willie)', kind: 'frame', imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Steamboat_willie.jpg' },
+    { text: 'Назовите фильм по этому кадру.', answer: 'Малыш (The Kid)', kind: 'frame', imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/f/f3/The_Kid_%281921%29_-_8.jpg' },
+    { text: 'Из какого мультфильма этот кадр?', answer: 'Пароходик Вилли (Steamboat Willie)', kind: 'frame', imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/6/64/Steamboat_willie.jpg' },
     { text: 'Продолжите фразу: «Я требую…»', answer: '…продолжения банкета!', kind: 'quote' },
     { text: 'Продолжите фразу: «Ребята, давайте…»', answer: '…жить дружно!', kind: 'quote' },
     { text: 'Продолжите фразу: «Спокойствие, только…»', answer: '…спокойствие!', kind: 'quote' },
