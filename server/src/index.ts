@@ -296,17 +296,17 @@ io.on('connection', socket => {
     const q=room.game.question;
     if (payload.result==='skip') { room.game.used.push(q.category+'-'+q.question); room.game.question=null; if (q.category===0 && q.question===10) room.game.finished=true; else updateFinished(room); advancePicker(room); publishGame(room); publish(room); return ack?.({ok:true}); }
     if (!q.firstBuzz) return ack?.({ok:false,error:'Пока никто не нажал «Знаю».'});
+    if (!q.submittedAnswer) return ack?.({ok:false,error:'Игрок ещё не отправил ответ.'});
     const player=room.players.find(p=>p.id===q.firstBuzz);
     if (!player && q.firstBuzz !== room.hostId) { q.firstBuzz=null; publishGame(room); return ack?.({ok:false,error:'Игрок отключился.'}); }
     if (payload.result==='correct') {
       if (player) player.score += q.value; room.game.used.push(q.category+'-'+q.question); room.game.question=null; if (q.category===0 && q.question===10) room.game.finished=true; else updateFinished(room); advancePicker(room);
     } else {
       if (player) player.score -= q.value;
-      if (q.category===0 && q.question===10) { room.game.used.push(q.category+'-'+q.question); room.game.question=null; room.game.finished=true; }
-      else {
-        q.attempted.push(q.firstBuzz); q.firstBuzz=null; q.submittedAnswer=null;
-        if (room.players.every(p=>q.attempted.includes(p.id))) { room.game.used.push(q.category+'-'+q.question); room.game.question=null; updateFinished(room); advancePicker(room); }
-      }
+      room.game.used.push(q.category+'-'+q.question);
+      room.game.question=null;
+      if (q.category===0 && q.question===10) room.game.finished=true;
+      else { updateFinished(room); advancePicker(room); }
     }
     publish(room); publishGame(room); ack?.({ok:true});
   });
