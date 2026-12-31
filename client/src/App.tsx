@@ -267,7 +267,7 @@ export default function App() {
     {error && <p className="error">{error}</p>}<p className="connection">{status}</p>
   </section></main>;
   const invite = room ? location.origin + '/join/' + room.code : '';
-  const speakHost = (text: string, onEnded?: () => void) => { hostAudioRef.current?.pause(); const audio = new Audio(`${SERVER_URL}/api/speech?text=${encodeURIComponent(text)}`); audio.preload='auto'; audio.onended=()=>onEnded?.(); audio.onerror=()=>setError('Не удалось загрузить голос ведущего. Проверь подключение к интернету.'); hostAudioRef.current=audio; void audio.play().catch(()=>setError('Браузер телевизора заблокировал звук. Нажми «Включить голос ведущего» и повтори озвучивание.')); };
+  const speakHost = (text: string, onEnded?: () => void) => { hostAudioRef.current?.pause(); const audio = new Audio(`${SERVER_URL}/api/speech?text=${encodeURIComponent(text)}&v=3`); audio.preload='auto'; audio.onended=()=>onEnded?.(); audio.onerror=()=>setError('Не удалось загрузить голос ведущего. Проверь подключение к интернету.'); hostAudioRef.current=audio; void audio.play().catch(()=>setError('Браузер телевизора заблокировал звук. Нажми «Включить голос ведущего» и повтори озвучивание.')); };
   useEffect(() => {
     if (gameStarted && gameState.pickerId && !gameState.question) speakHost(`Следующий выбирает вопрос — ${gameState.pickerName || 'наш игрок'}!`);
   }, [gameState.pickerId, gameState.pickerName, gameStarted]);
