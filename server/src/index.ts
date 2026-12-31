@@ -2,7 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
-import { randomInt } from 'node:crypto';
+import { randomInt, randomBytes } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EdgeTTS } from 'node-edge-tts';
@@ -29,7 +29,7 @@ function settleAuction(room: Room) {
   publishGame(room);
 }
 type MusicState = { started:boolean; finished:boolean; trackIndex:number; totalTracks:number; category:string; active:boolean; firstBuzz:string|null; submittedAnswer:string|null; attempted:string[]; revealed:boolean; answerTitle:string; answerArtist:string };
-type Room = { code: string; hostId: string; players: Player[]; gameMode: 'quiz' | 'music'; game: GameState; music: MusicState };
+type Room = { code: string; hostId: string; hostToken: string; players: Player[]; gameMode: 'quiz' | 'music'; game: GameState; music: MusicState };
 const app = express();
 app.use(cors());
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'quiz-tv-server' }));
@@ -176,9 +176,20 @@ function publishMusic(room: Room) {
 io.on('connection', socket => {
   socket.on('room:create', (payload: {gameMode?: 'quiz' | 'music'} = {}, ack?: (result: unknown)=>void) => {
     let code = makeCode(); while (rooms.has(code)) code = makeCode();
-    const room: Room = { code, hostId: socket.id, players: [], gameMode: payload?.gameMode === 'music' ? 'music' : 'quiz', game: { started: false, finished: false, question: null, used: [], auction: null }, music: {started:false,finished:false,trackIndex:-1,totalTracks:0,category:'',active:false,firstBuzz:null,submittedAnswer:null,attempted:[],revealed:false,answerTitle:'',answerArtist:''} };
+    const room: Room = { code, hostId: socket.id, hostToken: randomBytes(32).toString('hex'), players: [], gameMode: payload?.gameMode === 'music' ? 'music' : 'quiz', game: { started: false, finished: false, question: null, used: [], auction: null }, music: {started:false,finished:false,trackIndex:-1,totalTracks:0,category:'',active:false,firstBuzz:null,submittedAnswer:null,attempted:[],revealed:false,answerTitle:'',answerArtist:''} };
     rooms.set(code, room); socket.join(code); socketRoom.set(socket.id, code);
-    ack?.({ok:true, room:snapshot(room)});
+    ack?.({ok:true, room:snapshot(room), hostToken:room.hostToken});
+  });
+  socket.on('room:host:resume', (payload: {code?:string;token?:string}, ack?: (result:unknown)=>void) => {
+    const code=String(payload?.code||'').toUpperCase();
+    const room=rooms.get(code);
+    if (!room || !payload?.token || payload.token!==room.hostToken) return ack?.({ok:false,error:'Не удалось восстановить права ведущего. Создайте новую комнату.'});
+    room.hostId=socket.id;
+    socket.join(code); socketRoom.set(socket.id,code);
+    ack?.({ok:true,room:snapshot(room)});
+    socket.emit('game:state',room.game);
+    socket.emit('music:state',{started:room.music.started,finished:room.music.finished,trackIndex:room.music.trackIndex,totalTracks:room.music.totalTracks,category:room.music.category,active:room.music.active,firstBuzz:room.music.firstBuzz,submittedAnswer:room.music.submittedAnswer,attempted:room.music.attempted,revealed:room.music.revealed,title:room.music.revealed?room.music.answerTitle:null,artist:room.music.revealed?room.music.answerArtist:null});
+    publish(room);
   });
   socket.on('room:join', (payload: {code?:string;nickname?:string}, ack?: (result:unknown)=>void) => {
     const code = String(payload?.code || '').toUpperCase();
