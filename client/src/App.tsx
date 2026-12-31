@@ -291,7 +291,7 @@ export default function App() {
     if (lastSpokenQuestionRef.current!==key) { lastSpokenQuestionRef.current=key; speakHost(q.text); }
     if (q.submittedAnswer) speakAnswerReaction();
   }, [gameState.question?.category, gameState.question?.question, gameState.question?.text, gameState.question?.submittedAnswer, gameState.question?.firstBuzz]);
-  const judgeQuestion = (result:'correct'|'wrong'|'skip') => { socket?.emit('game:judge',{result},(r:Ack)=>{ if(!r.ok){setError(r.error||'Не удалось обработать ответ');return;} if(result==='correct'||result==='skip'){setSelected(null);setRevealed(false);setError('');} }); };
+  const judgeQuestion = (result:'correct'|'wrong'|'skip') => { socket?.emit('game:judge',{result},(r:Ack)=>{ if(!r.ok){setError(r.error||'Не удалось обработать ответ');return;} if(result==='correct'||result==='skip'){setSelected(null);setError('');} }); };
   if (room?.gameMode==='music' && gameStarted) return <main className="tv-shell game-shell music-shell">
     <header className="topbar"><div className="brand">ШЕВЧЕНКО <span>life</span></div><div className="connection">КОМНАТА {room.code}</div></header>
     <div className="game-heading"><div className="eyebrow">СЕМЕЙНАЯ МУЗЫКАЛЬНАЯ ИГРА</div><h1>Угадай мелодию</h1><p className="muted">{musicState.category} · фрагмент {Math.max(0,musicState.trackIndex+1)} из {musicTracks.length}</p></div>
