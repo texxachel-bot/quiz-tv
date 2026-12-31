@@ -7,7 +7,7 @@ import { selectGameCategories } from './questions';
 
 type Player = { id: string; nickname: string; score: number };
 type RoomSnapshot = { code: string; players: Player[]; gameMode?: 'quiz' | 'music' };
-type Ack = { ok: boolean; room?: RoomSnapshot; error?: string };
+type Ack = { ok: boolean; room?: RoomSnapshot; error?: string; hostToken?: string };
 type MusicState = {started:boolean;finished:boolean;trackIndex:number;totalTracks:number;category:string;active:boolean;firstBuzz:string|null;submittedAnswer:string|null;attempted:string[];revealed:boolean;title:string|null;artist:string|null};
 type MusicTrack = {title:string;artist:string;slug:string};
 type AuctionState = { players:string[]; passed:string[]; currentTurn:string; currentBid:number; highestBidder:string|null };
@@ -105,6 +105,7 @@ function readMidiNotes(buffer:ArrayBuffer): MidiNote[] {
 }
 export default function App() {
   const [socket, setSocket] = useState<Socket | null>(null);
+  const hostTokenRef = useRef<string|null>(null);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
   const CATEGORIES = useMemo(() => selectGameCategories(room?.code || ''), [room?.code]);
   const [musicTracks, setMusicTracks] = useState<MusicTrack[]>(MUSIC_LIBRARY['Смешанная подборка']);
@@ -136,7 +137,19 @@ export default function App() {
   useEffect(() => {
     const s = io(SERVER_URL, { transports: ['websocket', 'polling'] });
     setSocket(s);
-    s.on('connect', () => setStatus('Соединение установлено'));
+    s.on('connect', () => {
+      setStatus('Соединение установлено');
+      try {
+        const saved=JSON.parse(sessionStorage.getItem('quiz-tv-host')||'null');
+        if(saved?.code && saved?.token) {
+          hostTokenRef.current=saved.token;
+          s.emit('room:host:resume',{code:saved.code,token:saved.token},(r:Ack)=>{
+            if(r.ok && r.room) setRoom(r.room);
+            else if(r.error) setError(r.error);
+          });
+        }
+      } catch { sessionStorage.removeItem('quiz-tv-host'); }
+    });
     s.on('disconnect', () => setStatus('Связь потеряна. Переподключаемся…'));
     s.on('connect_error', () => setStatus('Не удалось подключиться к серверу'));
     s.on('room:players', setRoom);
@@ -172,7 +185,10 @@ export default function App() {
     socket.emit('room:create', { gameMode: 'quiz' }, (r: Ack) => {
       setBusy(false);
       if (!r.ok || !r.room) setError(r.error || 'Не удалось создать комнату');
-      else setRoom(r.room);
+      else {
+        setRoom(r.room);
+        if(r.hostToken) { hostTokenRef.current=r.hostToken; sessionStorage.setItem('quiz-tv-host',JSON.stringify({code:r.room.code,token:r.hostToken})); }
+      }
     });
   };
   const stopMidiPlayback = () => {
