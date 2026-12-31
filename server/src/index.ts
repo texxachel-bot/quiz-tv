@@ -257,6 +257,7 @@ io.on('connection', socket => {
     if (!room || !room.game.question) return ack?.({ok:false,error:'Нет активного вопроса.'});
     const q=room.game.question;
     if (q.firstBuzz !== socket.id) return ack?.({ok:false,error:'Сейчас не ваша очередь отвечать.'});
+    if (q.submittedAnswer !== null) return ack?.({ok:false,error:'Ответ уже отправлен. Изменить его нельзя.'});
     const answer=String(payload?.answer || '').trim().slice(0,200);
     if (!answer) return ack?.({ok:false,error:'Введите ответ.'});
     q.submittedAnswer=answer; publishGame(room); ack?.({ok:true});
