@@ -80,6 +80,11 @@ app.get('/api/ai-check', async (_req, res) => {
         upstreamStatus: response.status,
         responseIsJson: data !== null,
         responseKeys: data && typeof data === 'object' ? Object.keys(data).slice(0, 12) : [],
+        choicesCount: Array.isArray(data?.choices) ? data.choices.length : null,
+        firstChoiceKeys: data?.choices?.[0] && typeof data.choices[0] === 'object' ? Object.keys(data.choices[0]).slice(0, 12) : [],
+        messageKeys: data?.choices?.[0]?.message && typeof data.choices[0].message === 'object' ? Object.keys(data.choices[0].message).slice(0, 12) : [],
+        contentType: typeof data?.choices?.[0]?.message?.content,
+        finishReason: String(data?.choices?.[0]?.finish_reason || '').slice(0, 80),
         providerErrors
       };
       console.error('Cloudflare AI check diagnostic:', JSON.stringify(diagnostic));
