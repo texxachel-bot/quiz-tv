@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { EdgeTTS } from 'node-edge-tts';
 
 type Player = { id: string; nickname: string; score: number };
-type GameQuestion = { category: number; question: number; text: string; answer: string; value: number; kind?: 'frame' | 'quote'; imageUrl?: string; firstBuzz: string | null; submittedAnswer: string | null; attempted: string[]; endsAt: number };
+type GameQuestion = { category: number; question: number; text: string; answer: string; value: number; kind?: 'frame' | 'quote'; imageUrl?: string; firstBuzz: string | null; submittedAnswer: string | null; attempted: string[]; endsAt: number; judgeStatus?: 'judging' | 'judged' | 'error'; judgeCorrect?: boolean; judgeReason?: string };
 type AuctionState = { players: string[]; passed: string[]; currentTurn: string; currentBid: number; highestBidder: string | null };
 type GameState = { started: boolean; finished: boolean; pickerId: string | null; pickerName: string | null; question: GameQuestion | null; used: string[]; auction: AuctionState | null };
 const TIE_QUESTION = { category: 0, question: 10, text: 'Как называется линия, соединяющая на карте точки с одинаковой температурой?', answer: 'Изотерма' };
@@ -337,6 +337,75 @@ io.on('connection', socket => {
     if (q.firstBuzz || q.attempted.includes(socket.id)) return ack?.({ok:false,error:'Кнопка сейчас недоступна.'});
     q.firstBuzz=socket.id; publishGame(room); ack?.({ok:true});
   });
+async function requestAiVerdict(question: GameQuestion): Promise<{correct:boolean;reason:string}> {
+  const accountId=process.env.CLOUDFLARE_ACCOUNT_ID;
+  const apiToken=process.env.CLOUDFLARE_API_TOKEN;
+  if (!accountId || !apiToken) throw new Error('Cloudflare AI variables are not available.');
+  const response=await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/v1/chat/completions`, {
+    method:'POST',
+    headers:{Authorization:`Bearer ${apiToken}`,'Content-Type':'application/json'},
+    body:JSON.stringify({
+      model:'@cf/qwen/qwen3.8-27b',
+      messages:[
+        {role:'system',content:'Ты строгий, но справедливый судья викторины. Сравни ответ игрока с правильным ответом по смыслу. Принимай синонимы, общеупотребительные варианты, транслитерацию и небольшие опечатки, если смысл однозначен. Не принимай ответ, который лишь частично совпадает или противоречит правильному. Верни только JSON без Markdown: {"correct":true или false,"reason":"короткое объяснение по-русски"}. Если сомневаешься — correct false.'},
+        {role:'user',content:`Вопрос: ${question.text}\nПравильный ответ: ${question.answer}\nОтвет игрока: ${question.submittedAnswer}`}
+      ],
+      max_completion_tokens:256,
+      reasoning_effort:'low',
+      temperature:0
+    }),
+    signal:AbortSignal.timeout(25000)
+  });
+  const raw=await response.text();
+  let data:any=null;
+  try { data=JSON.parse(raw); } catch { throw new Error('Cloudflare вернул не JSON.'); }
+  if (!response.ok) throw new Error(`Cloudflare HTTP ${response.status}`);
+  const content=data?.choices?.[0]?.message?.content;
+  const textContent=typeof content==='string' ? content : Array.isArray(content) ? content.map((part:any)=>typeof part?.text==='string'?part.text:'').join('') : '';
+  const jsonMatch=textContent.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) throw new Error('ИИ не вернул структурированный вердикт.');
+  let verdict:any;
+  try { verdict=JSON.parse(jsonMatch[0]); } catch { throw new Error('Не удалось разобрать вердикт ИИ.'); }
+  if (typeof verdict?.correct!=='boolean') throw new Error('В вердикте ИИ отсутствует поле correct.');
+  return {correct:verdict.correct,reason:String(verdict.reason||'').trim().slice(0,180)};
+}
+async function judgeQuizAnswer(room: Room, question: GameQuestion) {
+  let verdict:{correct:boolean;reason:string}|null=null;
+  let lastError:unknown=null;
+  for (let attempt=0;attempt<2;attempt++) {
+    try { verdict=await requestAiVerdict(question); break; }
+    catch (error) { lastError=error; console.error('AI judge attempt failed:',error instanceof Error?error.message:'Unknown error'); }
+  }
+  if (room.game.question!==question || question.judgeStatus!=='judging') return;
+  if (!verdict) {
+    question.judgeStatus='error';
+    question.judgeReason='Не удалось получить решение ИИ. Счёт не изменён.';
+    publishGame(room);
+    return;
+  }
+  const player=room.players.find(p=>p.id===question.firstBuzz);
+  if (!player) {
+    question.judgeStatus='error';
+    question.judgeReason='Игрок отключился. Счёт не изменён.';
+    publishGame(room);
+    return;
+  }
+  question.judgeStatus='judged';
+  question.judgeCorrect=verdict.correct;
+  question.judgeReason=verdict.reason;
+  player.score += verdict.correct ? question.value : -question.value;
+  room.game.used.push(question.category+'-'+question.question);
+  if (question.category===0 && question.question===10) room.game.finished=true;
+  else updateFinished(room);
+  publish(room);
+  publishGame(room);
+  setTimeout(()=>{
+    if (room.game.question!==question || question.judgeStatus!=='judged') return;
+    room.game.question=null;
+    advancePicker(room);
+    publishGame(room);
+  },6500);
+}
   socket.on('game:answer', (payload: {answer?:string}, ack?: (result:unknown)=>void) => {
     const code = socketRoom.get(socket.id); const room = code ? rooms.get(code) : undefined;
     if (!room || !room.game.question) return ack?.({ok:false,error:'Нет активного вопроса.'});
@@ -345,27 +414,25 @@ io.on('connection', socket => {
     if (q.submittedAnswer !== null) return ack?.({ok:false,error:'Ответ уже отправлен. Изменить его нельзя.'});
     const answer=String(payload?.answer || '').trim().slice(0,200);
     if (!answer) return ack?.({ok:false,error:'Введите ответ.'});
-    q.submittedAnswer=answer; publishGame(room); ack?.({ok:true});
+    q.submittedAnswer=answer;
+    q.judgeStatus='judging';
+    publishGame(room);
+    ack?.({ok:true});
+    void judgeQuizAnswer(room, q);
   });
-  socket.on('game:judge', (payload: {result:'correct'|'wrong'|'skip'}, ack?: (result:unknown)=>void) => {
+  socket.on('game:judge', (payload: {result:'skip'}, ack?: (result:unknown)=>void) => {
     const code = socketRoom.get(socket.id); const room = code ? rooms.get(code) : undefined;
     if (!room || room.hostId !== socket.id || !room.game.question) return ack?.({ok:false,error:'Нет активного вопроса.'});
     const q=room.game.question;
-    if (payload.result==='skip') { room.game.used.push(q.category+'-'+q.question); room.game.question=null; if (q.category===0 && q.question===10) room.game.finished=true; else updateFinished(room); advancePicker(room); publishGame(room); publish(room); return ack?.({ok:true}); }
-    if (!q.firstBuzz) return ack?.({ok:false,error:'Пока никто не нажал «Знаю».'});
-    if (!q.submittedAnswer) return ack?.({ok:false,error:'Игрок ещё не отправил ответ.'});
-    const player=room.players.find(p=>p.id===q.firstBuzz);
-    if (!player && q.firstBuzz !== room.hostId) { q.firstBuzz=null; publishGame(room); return ack?.({ok:false,error:'Игрок отключился.'}); }
-    if (payload.result==='correct') {
-      if (player) player.score += q.value; room.game.used.push(q.category+'-'+q.question); room.game.question=null; if (q.category===0 && q.question===10) room.game.finished=true; else updateFinished(room); advancePicker(room);
-    } else {
-      if (player) player.score -= q.value;
-      room.game.used.push(q.category+'-'+q.question);
-      room.game.question=null;
-      if (q.category===0 && q.question===10) room.game.finished=true;
-      else { updateFinished(room); advancePicker(room); }
-    }
-    publish(room); publishGame(room); ack?.({ok:true});
+    if (payload?.result !== 'skip') return ack?.({ok:false,error:'Ответы теперь проверяет ИИ автоматически.'});
+    room.game.used.push(q.category+'-'+q.question);
+    room.game.question=null;
+    if (q.category===0 && q.question===10) room.game.finished=true;
+    else updateFinished(room);
+    advancePicker(room);
+    publishGame(room);
+    publish(room);
+    ack?.({ok:true});
   });
 
   socket.on('music:start', (payload: {totalTracks?:number;category?:string}, ack?: (result:unknown)=>void) => {
