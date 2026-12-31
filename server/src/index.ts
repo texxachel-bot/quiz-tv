@@ -10,8 +10,16 @@ import { EdgeTTS } from 'node-edge-tts';
 type Player = { id: string; nickname: string; score: number };
 type GameQuestion = { category: number; question: number; text: string; answer: string; value: number; kind?: 'frame' | 'quote'; imageUrl?: string; firstBuzz: string | null; submittedAnswer: string | null; attempted: string[]; endsAt: number };
 type AuctionState = { players: string[]; passed: string[]; currentTurn: string; currentBid: number; highestBidder: string | null };
-type GameState = { started: boolean; finished: boolean; question: GameQuestion | null; used: string[]; auction: AuctionState | null };
+type GameState = { started: boolean; finished: boolean; pickerId: string | null; pickerName: string | null; question: GameQuestion | null; used: string[]; auction: AuctionState | null };
 const TIE_QUESTION = { category: 0, question: 10, text: 'Как называется линия, соединяющая на карте точки с одинаковой температурой?', answer: 'Изотерма' };
+function chooseNextPicker(room: Room) {
+  const previous = room.game.pickerId;
+  const candidates = room.players.filter(p => p.id !== previous);
+  const pool = candidates.length ? candidates : room.players;
+  const next = pool[randomInt(pool.length)];
+  room.game.pickerId = next?.id || null;
+  room.game.pickerName = next?.nickname || null;
+}
 function updateFinished(room: Room) {
   if (room.game.used.length > 60) { room.game.finished = true; return; }
   if (room.game.used.length === 60) {
@@ -176,7 +184,7 @@ function publishMusic(room: Room) {
 io.on('connection', socket => {
   socket.on('room:create', (payload: {gameMode?: 'quiz' | 'music'} = {}, ack?: (result: unknown)=>void) => {
     let code = makeCode(); while (rooms.has(code)) code = makeCode();
-    const room: Room = { code, hostId: socket.id, hostToken: randomBytes(32).toString('hex'), players: [], gameMode: payload?.gameMode === 'music' ? 'music' : 'quiz', game: { started: false, finished: false, question: null, used: [], auction: null }, music: {started:false,finished:false,trackIndex:-1,totalTracks:0,category:'',active:false,firstBuzz:null,submittedAnswer:null,attempted:[],revealed:false,answerTitle:'',answerArtist:''} };
+    const room: Room = { code, hostId: socket.id, hostToken: randomBytes(32).toString('hex'), players: [], gameMode: payload?.gameMode === 'music' ? 'music' : 'quiz', game: { started: false, finished: false, pickerId: null, pickerName: null, question: null, used: [], auction: null }, music: {started:false,finished:false,trackIndex:-1,totalTracks:0,category:'',active:false,firstBuzz:null,submittedAnswer:null,attempted:[],revealed:false,answerTitle:'',answerArtist:''} };
     rooms.set(code, room); socket.join(code); socketRoom.set(socket.id, code);
     ack?.({ok:true, room:snapshot(room), hostToken:room.hostToken});
   });
@@ -207,19 +215,24 @@ io.on('connection', socket => {
     if (!room || room.hostId !== socket.id) return ack?.({ok:false,error:'Только организатор может начать игру.'});
     if (room.gameMode !== 'quiz') return ack?.({ok:false,error:'Для этой комнаты выбран музыкальный режим.'});
     if (room.players.length < 2) return ack?.({ok:false,error:'Нужно минимум 2 игрока.'});
-    room.game.started = true; room.game.finished = false; room.game.auction = null; publishGame(room); ack?.({ok:true});
+    room.game.started = true; room.game.finished = false; room.game.auction = null; chooseNextPicker(room); publishGame(room); ack?.({ok:true});
   });
-  socket.on('game:open', (payload: {category:number;question:number;text:string;answer:string;value:number;kind?:'frame'|'quote';imageUrl?:string}, ack?: (result:unknown)=>void) => {
+  socket.on('game:choose', (payload: {category:number;question:number;text:string;answer:string;value:number;kind?:'frame'|'quote';imageUrl?:string}, ack?: (result:unknown)=>void) => {
     const code = socketRoom.get(socket.id); const room = code ? rooms.get(code) : undefined;
-    if (!room || room.hostId !== socket.id || !room.game.started) return ack?.({ok:false,error:'Игра ещё не началась.'});
-    if (room.game.question) return ack?.({ok:false,error:'Сначала завершите текущий вопрос.'});
-    const key = payload.category + '-' + payload.question;
+    if (!room || !room.game.started || room.game.pickerId !== socket.id) return ack?.({ok:false,error:'Сейчас выбирает другой игрок.'});
+    if (room.game.question || room.game.finished) return ack?.({ok:false,error:'Сейчас нельзя выбрать вопрос.'});
+    const category=Number(payload?.category), question=Number(payload?.question), value=Number(payload?.value);
+    const text=String(payload?.text||'').trim().slice(0,1000), answer=String(payload?.answer||'').trim().slice(0,300);
+    if (!Number.isInteger(category) || category<0 || category>5 || !Number.isInteger(question) || question<0 || question>9 || ![100,200,300,400,500,600,800,1000].includes(value) || !text || !answer) return ack?.({ok:false,error:'Некорректный вопрос.'});
+    const key = category + '-' + question;
     if (room.game.used.includes(key)) return ack?.({ok:false,error:'Этот вопрос уже использован.'});
-    room.game.question = {...payload,firstBuzz:null,submittedAnswer:null,attempted:[],endsAt:Date.now()+15000};
+    room.game.question = {category,question,text,answer,value,kind:payload.kind==='frame'||payload.kind==='quote'?payload.kind:undefined,imageUrl:typeof payload.imageUrl==='string'?payload.imageUrl.slice(0,2000):undefined,firstBuzz:null,submittedAnswer:null,attempted:[],endsAt:Date.now()+15000};
     publishGame(room); ack?.({ok:true});
     setTimeout(() => {
-      if (room.game.question && room.game.question.category===payload.category && room.game.question.question===payload.question && !room.game.question.firstBuzz) {
-        room.game.used.push(key); room.game.question=null; updateFinished(room); publishGame(room);
+      if (room.game.question && room.game.question.category===category && room.game.question.question===question && !room.game.question.firstBuzz) {
+        room.game.used.push(key); room.game.question=null; updateFinished(room);
+        if (!room.game.finished) chooseNextPicker(room);
+        publishGame(room);
       }
     },15000);
   });
@@ -277,18 +290,18 @@ io.on('connection', socket => {
     const code = socketRoom.get(socket.id); const room = code ? rooms.get(code) : undefined;
     if (!room || room.hostId !== socket.id || !room.game.question) return ack?.({ok:false,error:'Нет активного вопроса.'});
     const q=room.game.question;
-    if (payload.result==='skip') { room.game.used.push(q.category+'-'+q.question); room.game.question=null; if (q.category===0 && q.question===10) room.game.finished=true; else updateFinished(room); publishGame(room); publish(room); return ack?.({ok:true}); }
+    if (payload.result==='skip') { room.game.used.push(q.category+'-'+q.question); room.game.question=null; if (q.category===0 && q.question===10) room.game.finished=true; else updateFinished(room); if (!room.game.finished) chooseNextPicker(room); publishGame(room); publish(room); return ack?.({ok:true}); }
     if (!q.firstBuzz) return ack?.({ok:false,error:'Пока никто не нажал «Знаю».'});
     const player=room.players.find(p=>p.id===q.firstBuzz);
     if (!player && q.firstBuzz !== room.hostId) { q.firstBuzz=null; publishGame(room); return ack?.({ok:false,error:'Игрок отключился.'}); }
     if (payload.result==='correct') {
-      if (player) player.score += q.value; room.game.used.push(q.category+'-'+q.question); room.game.question=null; if (q.category===0 && q.question===10) room.game.finished=true; else updateFinished(room);
+      if (player) player.score += q.value; room.game.used.push(q.category+'-'+q.question); room.game.question=null; if (q.category===0 && q.question===10) room.game.finished=true; else updateFinished(room); if (!room.game.finished) chooseNextPicker(room);
     } else {
       if (player) player.score -= q.value;
       if (q.category===0 && q.question===10) { room.game.used.push(q.category+'-'+q.question); room.game.question=null; room.game.finished=true; }
       else {
         q.attempted.push(q.firstBuzz); q.firstBuzz=null; q.submittedAnswer=null;
-        if (room.players.every(p=>q.attempted.includes(p.id))) { room.game.used.push(q.category+'-'+q.question); room.game.question=null; updateFinished(room); }
+        if (room.players.every(p=>q.attempted.includes(p.id))) { room.game.used.push(q.category+'-'+q.question); room.game.question=null; updateFinished(room); if (!room.game.finished) chooseNextPicker(room); }
       }
     }
     publish(room); publishGame(room); ack?.({ok:true});
