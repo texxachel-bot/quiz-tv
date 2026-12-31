@@ -8,13 +8,13 @@ import { fileURLToPath } from 'node:url';
 import { EdgeTTS } from 'node-edge-tts';
 
 type Player = { id: string; nickname: string; score: number };
-type GameQuestion = { category: number; question: number; text: string; answer: string; value: number; firstBuzz: string | null; submittedAnswer: string | null; attempted: string[]; endsAt: number };
+type GameQuestion = { category: number; question: number; text: string; answer: string; value: number; kind?: 'frame' | 'quote'; imageUrl?: string; firstBuzz: string | null; submittedAnswer: string | null; attempted: string[]; endsAt: number };
 type AuctionState = { players: string[]; passed: string[]; currentTurn: string; currentBid: number; highestBidder: string | null };
 type GameState = { started: boolean; finished: boolean; question: GameQuestion | null; used: string[]; auction: AuctionState | null };
 const TIE_QUESTION = { category: 0, question: 10, text: 'Как называется линия, соединяющая на карте точки с одинаковой температурой?', answer: 'Изотерма' };
 function updateFinished(room: Room) {
-  if (room.game.used.length > 50) { room.game.finished = true; return; }
-  if (room.game.used.length === 50) {
+  if (room.game.used.length > 60) { room.game.finished = true; return; }
+  if (room.game.used.length === 60) {
     const best = Math.max(...room.players.map(p => p.score));
     room.game.finished = room.players.filter(p => p.score === best).length <= 1;
   }
@@ -209,7 +209,7 @@ io.on('connection', socket => {
     if (room.players.length < 2) return ack?.({ok:false,error:'Нужно минимум 2 игрока.'});
     room.game.started = true; room.game.finished = false; room.game.auction = null; publishGame(room); ack?.({ok:true});
   });
-  socket.on('game:open', (payload: {category:number;question:number;text:string;answer:string;value:number}, ack?: (result:unknown)=>void) => {
+  socket.on('game:open', (payload: {category:number;question:number;text:string;answer:string;value:number;kind?:'frame'|'quote';imageUrl?:string}, ack?: (result:unknown)=>void) => {
     const code = socketRoom.get(socket.id); const room = code ? rooms.get(code) : undefined;
     if (!room || room.hostId !== socket.id || !room.game.started) return ack?.({ok:false,error:'Игра ещё не началась.'});
     if (room.game.question) return ack?.({ok:false,error:'Сначала завершите текущий вопрос.'});
@@ -226,7 +226,7 @@ io.on('connection', socket => {
   socket.on('game:auction:start', (ack?: (result:unknown)=>void) => {
     const code = socketRoom.get(socket.id); const room = code ? rooms.get(code) : undefined;
     if (!room || room.hostId !== socket.id) return ack?.({ok:false,error:'Только ведущий может начать аукцион.'});
-    if (room.game.used.length < 50 || room.game.question || room.game.finished || room.game.auction) return ack?.({ok:false,error:'Аукцион пока недоступен.'});
+    if (room.game.used.length < 60 || room.game.question || room.game.finished || room.game.auction) return ack?.({ok:false,error:'Аукцион пока недоступен.'});
     const best = Math.max(...room.players.map(p => p.score));
     const leaders = room.players.filter(p => p.score === best);
     if (leaders.length <= 1) { room.game.finished = true; publishGame(room); return ack?.({ok:true}); }
