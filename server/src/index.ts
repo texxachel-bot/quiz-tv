@@ -404,7 +404,7 @@ async function judgeQuizAnswer(room: Room, question: GameQuestion) {
     room.game.question=null;
     advancePicker(room);
     publishGame(room);
-  },6500);
+  },10000);
 }
   socket.on('game:answer', (payload: {answer?:string}, ack?: (result:unknown)=>void) => {
     const code = socketRoom.get(socket.id); const room = code ? rooms.get(code) : undefined;
