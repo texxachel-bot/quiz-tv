@@ -112,10 +112,10 @@ async function synthesizeHostSpeech(text: string): Promise<Buffer> {
   if (pending) return pending;
   const task = (async () => {
     const tts = new EdgeTTS({
-      voice: 'ru-RU-DmitryNeural',
+      voice: 'ru-RU-SvetlanaNeural',
       lang: 'ru-RU',
       outputFormat: 'audio-24khz-96kbitrate-mono-mp3',
-      rate: '-5%',
+      rate: '+18%',
       timeout: 20000
     });
     const chunks: Buffer[] = [];
