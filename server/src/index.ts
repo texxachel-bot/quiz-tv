@@ -20,6 +20,10 @@ function chooseNextPicker(room: Room) {
   room.game.pickerId = next?.id || null;
   room.game.pickerName = next?.nickname || null;
 }
+function advancePicker(room: Room) {
+  if (!room.game.finished && room.game.used.length < 60) chooseNextPicker(room);
+  else { room.game.pickerId = null; room.game.pickerName = null; }
+}
 function updateFinished(room: Room) {
   if (room.game.used.length > 60) { room.game.finished = true; return; }
   if (room.game.used.length === 60) {
@@ -231,7 +235,7 @@ io.on('connection', socket => {
     setTimeout(() => {
       if (room.game.question && room.game.question.category===category && room.game.question.question===question && !room.game.question.firstBuzz) {
         room.game.used.push(key); room.game.question=null; updateFinished(room);
-        if (!room.game.finished) chooseNextPicker(room);
+        advancePicker(room);
         publishGame(room);
       }
     },15000);
@@ -290,18 +294,18 @@ io.on('connection', socket => {
     const code = socketRoom.get(socket.id); const room = code ? rooms.get(code) : undefined;
     if (!room || room.hostId !== socket.id || !room.game.question) return ack?.({ok:false,error:'Нет активного вопроса.'});
     const q=room.game.question;
-    if (payload.result==='skip') { room.game.used.push(q.category+'-'+q.question); room.game.question=null; if (q.category===0 && q.question===10) room.game.finished=true; else updateFinished(room); if (!room.game.finished) chooseNextPicker(room); publishGame(room); publish(room); return ack?.({ok:true}); }
+    if (payload.result==='skip') { room.game.used.push(q.category+'-'+q.question); room.game.question=null; if (q.category===0 && q.question===10) room.game.finished=true; else updateFinished(room); advancePicker(room); publishGame(room); publish(room); return ack?.({ok:true}); }
     if (!q.firstBuzz) return ack?.({ok:false,error:'Пока никто не нажал «Знаю».'});
     const player=room.players.find(p=>p.id===q.firstBuzz);
     if (!player && q.firstBuzz !== room.hostId) { q.firstBuzz=null; publishGame(room); return ack?.({ok:false,error:'Игрок отключился.'}); }
     if (payload.result==='correct') {
-      if (player) player.score += q.value; room.game.used.push(q.category+'-'+q.question); room.game.question=null; if (q.category===0 && q.question===10) room.game.finished=true; else updateFinished(room); if (!room.game.finished) chooseNextPicker(room);
+      if (player) player.score += q.value; room.game.used.push(q.category+'-'+q.question); room.game.question=null; if (q.category===0 && q.question===10) room.game.finished=true; else updateFinished(room); advancePicker(room);
     } else {
       if (player) player.score -= q.value;
       if (q.category===0 && q.question===10) { room.game.used.push(q.category+'-'+q.question); room.game.question=null; room.game.finished=true; }
       else {
         q.attempted.push(q.firstBuzz); q.firstBuzz=null; q.submittedAnswer=null;
-        if (room.players.every(p=>q.attempted.includes(p.id))) { room.game.used.push(q.category+'-'+q.question); room.game.question=null; updateFinished(room); if (!room.game.finished) chooseNextPicker(room); }
+        if (room.players.every(p=>q.attempted.includes(p.id))) { room.game.used.push(q.category+'-'+q.question); room.game.question=null; updateFinished(room); advancePicker(room); }
       }
     }
     publish(room); publishGame(room); ack?.({ok:true});
