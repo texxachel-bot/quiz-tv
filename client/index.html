@@ -1,2 +1,29 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="theme-color" content="#10172a"/><title>Шевченко life</title></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="theme-color" content="#10172a"/>
+  <title>Шевченко life</title>
+  <style>
+    html,body{margin:0;min-height:100%;background:#0b1020;color:#f4f6ff;font-family:Arial,sans-serif}
+    #root{min-height:100vh}
+    .startup-fallback{min-height:100vh;display:grid;place-items:center;text-align:center;padding:24px;box-sizing:border-box;color:#cbd5e1}
+  </style>
+  <script>
+    window.addEventListener('error',function(e){
+      var root=document.getElementById('root');
+      if(root) root.innerHTML='<main class="startup-fallback"><div><h2>Ошибка загрузки викторины</h2><p>'+String(e.message||'Не удалось загрузить файл приложения: '+(e.filename||'неизвестно'))+'</p><small>Пришли этот текст для исправления.</small></div></main>';
+    });
+    window.addEventListener('unhandledrejection',function(e){
+      var root=document.getElementById('root');
+      var reason=e.reason&&e.reason.message?e.reason.message:String(e.reason||'Неизвестная ошибка');
+      if(root) root.innerHTML='<main class="startup-fallback"><div><h2>Ошибка запуска викторины</h2><p>'+reason+'</p><small>Пришли этот текст для исправления.</small></div></main>';
+    });
+  </script>
+</head>
+<body>
+  <div id="root"><main class="startup-fallback">Загрузка викторины…</main></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>
