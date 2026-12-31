@@ -138,7 +138,7 @@ app.get('/api/speech', async (req, res) => {
   try {
     const audio = await synthesizeHostSpeech(text);
     res.setHeader('Content-Type', 'audio/mpeg');
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.send(audio);
   } catch (error) {
     console.error('Host voice synthesis failed:', error);
