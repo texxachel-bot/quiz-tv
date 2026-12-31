@@ -21,7 +21,7 @@ function updateFinished(room: Room) {
 function settleAuction(room: Room) {
   const a = room.game.auction;
   if (!a) return;
-  const winner = a.highestBidder;
+  const winner = a.highestBidder && !a.passed.includes(a.highestBidder) ? a.highestBidder : null;
   room.game.auction = null;
   if (!winner) { room.game.finished = true; publishGame(room); return; }
   room.game.question = { ...TIE_QUESTION, value: a.currentBid, firstBuzz: winner, submittedAnswer: null, attempted: [], endsAt: 0 };
