@@ -3,6 +3,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { io, Socket } from 'socket.io-client';
 import Soundfont from 'soundfont-player';
 import { Midi } from '@tonejs/midi';
+import { selectGameCategories } from './questions';
 
 type Player = { id: string; nickname: string; score: number };
 type RoomSnapshot = { code: string; players: Player[]; gameMode?: 'quiz' | 'music' };
@@ -12,70 +13,6 @@ type MusicTrack = {title:string;artist:string;slug:string};
 type AuctionState = { players:string[]; passed:string[]; currentTurn:string; currentBid:number; highestBidder:string|null };
 type GameState = { started:boolean; finished?:boolean; question:{category:number;question:number;text:string;answer:string;value:number;firstBuzz:string|null;submittedAnswer:string|null;attempted:string[];endsAt:number}|null; used:string[]; auction:AuctionState|null };
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || window.location.origin.replace(':5173', ':3001');
-const CATEGORIES = [
-  { name: 'Наука', questions: [
-    {value:100,text:'Какая планета ближе всех к Солнцу?',answer:'Меркурий'},
-    {value:200,text:'Как называется центр атома?',answer:'Ядро'},
-    {value:300,text:'Какой газ поглощают растения при фотосинтезе?',answer:'Углекислый газ'},
-    {value:400,text:'Как называется переход вещества из твёрдого состояния сразу в газообразное?',answer:'Сублимация'},
-    {value:500,text:'Какой элемент имеет химический символ W?',answer:'Вольфрам'},
-    {value:200,text:'Какая звезда находится ближе всего к Земле?',answer:'Солнце'},
-    {value:400,text:'Как называется прибор для измерения температуры?',answer:'Термометр'},
-    {value:600,text:'Сколько камер у сердца человека?',answer:'Четыре'},
-    {value:800,text:'Как называется наука о грибах?',answer:'Микология'},
-    {value:1000,text:'Какой газ составляет большую часть атмосферы Земли?',answer:'Азот'},
-    {value:0,text:'Как называется линия, соединяющая на карте точки с одинаковой температурой?',answer:'Изотерма'}
-  ]},
-  { name: 'История', questions: [
-    {value:100,text:'Как назывался корабль, на котором Колумб достиг Америки?',answer:'Санта-Мария (один из кораблей экспедиции)'},
-    {value:200,text:'В каком городе находятся пирамиды Гизы?',answer:'Гиза'},
-    {value:300,text:'Кто был первым человеком в космосе?',answer:'Юрий Гагарин'},
-    {value:400,text:'Как назывался древний торговый путь из Китая в Европу?',answer:'Шёлковый путь'},
-    {value:500,text:'Какой договор завершил Первую мировую войну для Германии?',answer:'Версальский договор'},
-    {value:200,text:'В какой стране находится Великая Китайская стена?',answer:'Китай'},
-    {value:400,text:'Как звали первого российского императора?',answer:'Пётр Первый'},
-    {value:600,text:'Какой город был столицей Византийской империи?',answer:'Константинополь'},
-    {value:800,text:'Кто написал роман «Война и мир»?',answer:'Лев Толстой'},
-    {value:1000,text:'В каком году началась Первая мировая война?',answer:'1914'}
-  ]},
-  { name: 'География', questions: [
-    {value:100,text:'Какой океан самый большой?',answer:'Тихий океан'},
-    {value:200,text:'Столица Австралии?',answer:'Канберра'},
-    {value:300,text:'Какая река протекает через Египет?',answer:'Нил'},
-    {value:400,text:'Какое государство полностью окружено территорией Южной Африки?',answer:'Лесото'},
-    {value:500,text:'Какое озеро самое глубокое в мире?',answer:'Байкал'},
-    {value:200,text:'На каком материке расположена пустыня Сахара?',answer:'Африка'},
-    {value:400,text:'Как называется самая высокая гора Африки?',answer:'Килиманджаро'},
-    {value:600,text:'Какой пролив разделяет Европу и Африку?',answer:'Гибралтарский'},
-    {value:800,text:'Столица Канады?',answer:'Оттава'},
-    {value:1000,text:'Какое государство имеет наибольшее число часовых поясов с учётом заморских территорий?',answer:'Франция'}
-  ]},
-  { name: 'Кино и музыка', questions: [
-    {value:100,text:'Сколько струн у стандартной гитары?',answer:'Шесть'},
-    {value:200,text:'Как зовут снеговика из мультфильма «Холодное сердце»?',answer:'Олаф'},
-    {value:300,text:'Какой композитор написал «Лунную сонату»?',answer:'Людвиг ван Бетховен'},
-    {value:400,text:'Какая группа выпустила альбом «Abbey Road»?',answer:'The Beatles'},
-    {value:500,text:'Кто режиссёр фильма «Начало» (Inception)?',answer:'Кристофер Нолан'},
-    {value:200,text:'Как зовут волшебника из книг о Гарри Поттере с именем Альбус?',answer:'Дамблдор'},
-    {value:400,text:'Какой инструмент имеет клавиши, педали и струны?',answer:'Фортепиано'},
-    {value:600,text:'Кто исполнил песню «Billie Jean»?',answer:'Майкл Джексон'},
-    {value:800,text:'Как называется премия Американской киноакадемии?',answer:'Оскар'},
-    {value:1000,text:'Какой художник написал картину «Звёздная ночь»?',answer:'Винсент ван Гог'}
-  ]},
-  { name: 'Вокруг света', questions: [
-    {value:100,text:'Сколько дней в високосном году?',answer:'366'},
-    {value:200,text:'Как называется боязнь замкнутых пространств?',answer:'Клаустрофобия'},
-    {value:300,text:'Сколько континентов принято выделять в модели семи континентов?',answer:'Семь'},
-    {value:400,text:'Как называется самое быстрое наземное животное?',answer:'Гепард'},
-    {value:500,text:'Какой металл жидкий при комнатной температуре?',answer:'Ртуть'},
-    {value:200,text:'Сколько минут в одном часе?',answer:'60'},
-    {value:400,text:'Как называется детёныш лошади?',answer:'Жеребёнок'},
-    {value:600,text:'Какой орган человека отвечает за перекачивание крови?',answer:'Сердце'},
-    {value:800,text:'Сколько граней у стандартного кубика?',answer:'Шесть'},
-    {value:1000,text:'Как называется самая твёрдая природная форма углерода?',answer:'Алмаз'}
-  ]}
-];
-
 const MUSIC_LIBRARY: Record<string, MusicTrack[]> = {
   'Кино и мультфильмы': [
     {title:'Лебединое озеро',artist:'Пётр Чайковский',slug:'swan-lake-theme'},
@@ -169,6 +106,7 @@ function readMidiNotes(buffer:ArrayBuffer): MidiNote[] {
 export default function App() {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
+  const CATEGORIES = useMemo(() => selectGameCategories(room?.code || ''), [room?.code]);
   const [musicTracks, setMusicTracks] = useState<MusicTrack[]>(MUSIC_LIBRARY['Смешанная подборка']);
   const [musicCategory, setMusicCategory] = useState('Смешанная подборка');
   const [activeTrackIndex, setActiveTrackIndex] = useState(0);
