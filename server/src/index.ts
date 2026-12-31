@@ -337,6 +337,19 @@ io.on('connection', socket => {
     if (q.firstBuzz || q.attempted.includes(socket.id)) return ack?.({ok:false,error:'Кнопка сейчас недоступна.'});
     q.firstBuzz=socket.id; publishGame(room); ack?.({ok:true});
   });
+  socket.on('game:pass', (payload: {targetId?:string}, ack?: (result:unknown)=>void) => {
+    const code = socketRoom.get(socket.id); const room = code ? rooms.get(code) : undefined;
+    const q = room?.game.question;
+    if (!room || !q || q.firstBuzz !== socket.id || q.submittedAnswer !== null || q.judgeStatus) return ack?.({ok:false,error:'Сейчас нельзя передать вопрос.'});
+    const targetId = String(payload?.targetId || '');
+    const target = room.players.find(p=>p.id===targetId);
+    if (!target || targetId===socket.id || q.attempted.includes(targetId)) return ack?.({ok:false,error:'Выберите другого игрока, который ещё не отвечал.'});
+    q.attempted.push(socket.id);
+    q.firstBuzz = targetId;
+    q.submittedAnswer = null;
+    publishGame(room);
+    ack?.({ok:true});
+  });
 async function requestAiVerdict(question: GameQuestion): Promise<{correct:boolean;reason:string}> {
   const accountId=process.env.CLOUDFLARE_ACCOUNT_ID;
   const apiToken=process.env.CLOUDFLARE_API_TOKEN;
