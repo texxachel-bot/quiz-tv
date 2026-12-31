@@ -46,6 +46,41 @@ const app = express();
 app.use(cors());
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'quiz-tv-server' }));
 
+let lastAiCheckAt = 0;
+app.get('/api/ai-check', async (_req, res) => {
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const apiToken = process.env.CLOUDFLARE_API_TOKEN;
+  if (!accountId || !apiToken) return res.status(503).json({ ok: false, error: 'Cloudflare AI variables are not available to the server.' });
+  if (Date.now() - lastAiCheckAt < 30000) return res.status(429).json({ ok: false, error: 'Проверка уже выполнялась недавно. Подожди 30 секунд.' });
+  lastAiCheckAt = Date.now();
+  try {
+    const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/v1/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: '@cf/qwen/qwen3.8-27b',
+        messages: [
+          { role: 'system', content: 'Ответь ровно одним словом: ГОТОВО.' },
+          { role: 'user', content: 'Проверка соединения.' }
+        ],
+        max_tokens: 12,
+        temperature: 0
+      }),
+      signal: AbortSignal.timeout(20000)
+    });
+    const data = await response.json() as { choices?: { message?: { content?: string } }[] };
+    const reply = data.choices?.[0]?.message?.content?.trim();
+    if (!response.ok || !reply) {
+      console.error('Cloudflare AI check failed with HTTP status:', response.status);
+      return res.status(502).json({ ok: false, error: 'Cloudflare AI не ответил успешно.', upstreamStatus: response.status });
+    }
+    return res.json({ ok: true, model: '@cf/qwen/qwen3.8-27b', reply });
+  } catch (error) {
+    console.error('Cloudflare AI check failed:', error instanceof Error ? error.message : 'Unknown error');
+    return res.status(502).json({ ok: false, error: 'Не удалось связаться с Cloudflare AI.' });
+  }
+});
+
 const speechCache = new Map<string, Buffer>();
 const speechPending = new Map<string, Promise<Buffer>>();
 async function synthesizeHostSpeech(text: string): Promise<Buffer> {
