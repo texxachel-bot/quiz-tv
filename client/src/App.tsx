@@ -11,7 +11,7 @@ type Ack = { ok: boolean; room?: RoomSnapshot; error?: string; hostToken?: strin
 type MusicState = {started:boolean;finished:boolean;trackIndex:number;totalTracks:number;category:string;active:boolean;firstBuzz:string|null;submittedAnswer:string|null;attempted:string[];revealed:boolean;title:string|null;artist:string|null};
 type MusicTrack = {title:string;artist:string;slug:string};
 type AuctionState = { players:string[]; passed:string[]; currentTurn:string; currentBid:number; highestBidder:string|null };
-type GameState = { started:boolean; finished?:boolean; pickerId:string|null; pickerName:string|null; question:{category:number;question:number;text:string;answer:string;value:number;kind?:'frame'|'quote';imageUrl?:string;firstBuzz:string|null;submittedAnswer:string|null;attempted:string[];endsAt:number}|null; used:string[]; auction:AuctionState|null };
+type GameState = { started:boolean; finished?:boolean; pickerId:string|null; pickerName:string|null; question:{category:number;question:number;text:string;answer:string;value:number;kind?:'frame'|'quote';imageUrl?:string;firstBuzz:string|null;submittedAnswer:string|null;attempted:string[];endsAt:number;judgeStatus?:'judging'|'judged'|'error';judgeCorrect?:boolean;judgeReason?:string}|null; used:string[]; auction:AuctionState|null };
 const SERVER_URL = import.meta.env.VITE_SERVER_URL || window.location.origin.replace(':5173', ':3001');
 const MUSIC_LIBRARY: Record<string, MusicTrack[]> = {
   'Кино и мультфильмы': [
@@ -132,6 +132,10 @@ export default function App() {
   const [used, setUsed] = useState<string[]>([]);
   const [round, setRound] = useState(0);
   const [gameState, setGameState] = useState<GameState>({started:false,pickerId:null,pickerName:null,question:null,used:[],auction:null});
+  const latestGameQuestionRef = useRef<GameState['question']>(null);
+  const pendingVerdictRef = useRef<string|null>(null);
+  const lastVerdictRef = useRef<string|null>(null);
+  latestGameQuestionRef.current = gameState.question;
   const [phoneCategory, setPhoneCategory] = useState<number|null>(null);
   const code = useMemo(() => {
     const m = location.pathname.match(/^\/join\/([A-Z0-9]+)$/i);
@@ -275,7 +279,17 @@ export default function App() {
     lastReactionRef.current=key;
     const player=room?.players.find(p=>p.id===q.firstBuzz);
     const jokes=['Ответ принят к рассмотрению. Комиссия уже перестала смеяться.','Вот это поворот! Даже наш ведущий на секунду задумался.','Спасибо за версию! Запишем её в отдельную энциклопедию смелых ответов.','Звучит убедительно. Особенно если не проверять.','Такого ответа мы ещё не слышали. И, возможно, не услышим снова.','Аплодисменты за фантазию! Теперь проверим знания.'];
-    speakHost(`${player?.nickname || 'Игрок'}, твой ответ: ${q.submittedAnswer}. ${jokes[Math.floor(Math.random()*jokes.length)]}`, () => speakHost(`Правильный ответ: ${q.answer}`));
+    speakHost(`${player?.nickname || 'Игрок'}, твой ответ: ${q.submittedAnswer}. ${jokes[Math.floor(Math.random()*jokes.length)]}`, () => speakHost(`Правильный ответ: ${q.answer}`, () => {
+      const latest=latestGameQuestionRef.current;
+      if (!latest || latest.category!==q.category || latest.question!==q.question) return;
+      if (latest.judgeStatus==='judged') {
+        const verdictKey=`${latest.category}-${latest.question}-${latest.firstBuzz}-${latest.submittedAnswer}`;
+        if (lastVerdictRef.current!==verdictKey) {
+          lastVerdictRef.current=verdictKey;
+          speakHost(latest.judgeCorrect ? `Правильно! Плюс ${latest.value} баллов. ${latest.judgeReason||''}` : `Неправильно! Минус ${latest.value} баллов. ${latest.judgeReason||''}`);
+        }
+      } else pendingVerdictRef.current=`${q.category}-${q.question}-${q.firstBuzz}-${q.submittedAnswer}`;
+    }));
   };
   useEffect(() => {
     const q=gameState.question;
@@ -293,7 +307,17 @@ export default function App() {
     if (lastSpokenQuestionRef.current!==key) { lastSpokenQuestionRef.current=key; speakHost(q.text); }
     if (q.submittedAnswer) speakAnswerReaction();
   }, [gameState.question?.category, gameState.question?.question, gameState.question?.text, gameState.question?.submittedAnswer, gameState.question?.firstBuzz]);
-  const judgeQuestion = (result:'correct'|'wrong'|'skip') => { socket?.emit('game:judge',{result},(r:Ack)=>{ if(!r.ok){setError(r.error||'Не удалось обработать ответ');return;} if(result==='correct'||result==='skip'){setSelected(null);setError('');} }); };
+  useEffect(() => {
+    const q=gameState.question;
+    if (!q || q.judgeStatus!=='judged' || !q.submittedAnswer) return;
+    const key=`${q.category}-${q.question}-${q.firstBuzz}-${q.submittedAnswer}`;
+    if (pendingVerdictRef.current===key && lastVerdictRef.current!==key) {
+      pendingVerdictRef.current=null;
+      lastVerdictRef.current=key;
+      speakHost(q.judgeCorrect ? `Правильно! Плюс ${q.value} баллов. ${q.judgeReason||''}` : `Неправильно! Минус ${q.value} баллов. ${q.judgeReason||''}`);
+    }
+  }, [gameState.question?.judgeStatus, gameState.question?.judgeCorrect, gameState.question?.judgeReason]);
+  const judgeQuestion = () => { socket?.emit('game:judge',{result:'skip'},(r:Ack)=>{ if(!r.ok){setError(r.error||'Не удалось пропустить вопрос');return;} setSelected(null);setError(''); }); };
   if (room?.gameMode==='music' && gameStarted) return <main className="tv-shell game-shell music-shell">
     <header className="topbar"><div className="brand">ШЕВЧЕНКО <span>life</span></div><div className="connection">КОМНАТА {room.code}</div></header>
     <div className="game-heading"><div className="eyebrow">СЕМЕЙНАЯ МУЗЫКАЛЬНАЯ ИГРА</div><h1>Угадай мелодию</h1><p className="muted">{musicState.category} · фрагмент {Math.max(0,musicState.trackIndex+1)} из {musicTracks.length}</p></div>
@@ -317,7 +341,7 @@ export default function App() {
     {used.length>=60 && !gameState.question && !gameState.auction && !gameState.finished && <section className="auction-panel"><h2>ФИНАЛЬНЫЙ АУКЦИОН</h2><p>Ничья! Игроки с одинаковым наибольшим счётом участвуют в торгах.</p><button onClick={()=>socket?.emit('game:auction:start',(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось начать аукцион');})}>НАЧАТЬ АУКЦИОН</button></section>}
     {gameState.auction && <section className="auction-panel"><div className="eyebrow">ФИНАЛЬНЫЙ АУКЦИОН</div><h2>Текущая ставка: {gameState.auction.currentBid} баллов</h2><p>Ход: <b>{room.players.find(p=>p.id===gameState.auction?.currentTurn)?.nickname || 'игрок'}</b></p><p>Участники: {gameState.auction.players.map(id=>room.players.find(p=>p.id===id)?.nickname).filter(Boolean).join(', ')}</p><p className="muted">С телефона игрок может повысить ставку на 100 или выйти из торгов.</p></section>}
     <section className="picker-announcement">{gameState.question ? <p>Идёт вопрос из категории <b>{CATEGORIES[gameState.question.category]?.name}</b>.</p> : gameState.pickerName ? <><h2>Следующий выбирает вопрос</h2><div className="room-code">{gameState.pickerName}</div><p className="muted">Ждём выбор категории и стоимости на телефоне игрока.</p></> : <p>Подготавливаем следующий выбор…</p>}{closedAnswer && !gameState.question && <div className="answer-reveal"><div>Правильный ответ:</div><strong>{closedAnswer}</strong></div>}<button className="secondary-button" onClick={()=>speakHost("Голос ведущего включён. Продолжаем игру!")}>Включить голос ведущего</button></section>
-    {selected && <div className="question-overlay"><section className="question-card"><div className="eyebrow">{CATEGORIES[selected.category].name} · {gameState.question?.value ?? CATEGORIES[selected.category].questions[selected.question].value} БАЛЛОВ</div>{CATEGORIES[selected.category].questions[selected.question].imageUrl && <img className="question-image" src={CATEGORIES[selected.category].questions[selected.question].imageUrl} alt="Кадр из фильма или мультфильма"/>}<h2>{CATEGORIES[selected.category].questions[selected.question].text}</h2><button className="secondary-button" onClick={()=>speakHost(CATEGORIES[selected.category].questions[selected.question].text)}>Повторить вопрос</button>{gameState.question?.firstBuzz ? <div className="answer-reveal"><div>Отвечает: {room.players.find(p=>p.id===gameState.question?.firstBuzz)?.nickname || 'Игрок'}</div>{gameState.question.submittedAnswer ? <><div className="submitted-answer">Ответ игрока: {gameState.question.submittedAnswer}</div><div className="answer-reveal"><div>Правильный ответ:</div><strong>{gameState.question.answer}</strong></div></> : <div className="muted">Игрок вводит ответ на телефоне…</div>}</div> : <div className="muted">Ожидаем нажатия игрока «Знаю» · 15 секунд</div>}{error && <p className="error">{error}</p>}<div className="question-actions">{gameState.question?.firstBuzz && gameState.question.submittedAnswer && <><button onClick={()=>judgeQuestion('correct')}>Верно · +{gameState.question.value} баллов</button><button className="secondary-button" onClick={()=>judgeQuestion('wrong')}>Неверно · −{gameState.question.value} баллов</button></>}<button className="secondary-button" onClick={()=>judgeQuestion('skip')}>Пропустить вопрос</button></div></section></div>}
+    {selected && <div className="question-overlay"><section className="question-card"><div className="eyebrow">{CATEGORIES[selected.category].name} · {gameState.question?.value ?? CATEGORIES[selected.category].questions[selected.question].value} БАЛЛОВ</div>{CATEGORIES[selected.category].questions[selected.question].imageUrl && <img className="question-image" src={CATEGORIES[selected.category].questions[selected.question].imageUrl} alt="Кадр из фильма или мультфильма"/>}<h2>{CATEGORIES[selected.category].questions[selected.question].text}</h2><button className="secondary-button" onClick={()=>speakHost(CATEGORIES[selected.category].questions[selected.question].text)}>Повторить вопрос</button>{gameState.question?.firstBuzz ? <div className="answer-reveal"><div>Отвечает: {room.players.find(p=>p.id===gameState.question?.firstBuzz)?.nickname || 'Игрок'}</div>{gameState.question.submittedAnswer ? <><div className="submitted-answer">Ответ игрока: {gameState.question.submittedAnswer}</div><div className="answer-reveal"><div>Правильный ответ:</div><strong>{gameState.question.answer}</strong></div></> : <div className="muted">Игрок вводит ответ на телефоне…</div>}</div> : <div className="muted">Ожидаем нажатия игрока «Знаю» · 15 секунд</div>}{error && <p className="error">{error}</p>}<div className="question-actions">{gameState.question?.submittedAnswer && <div className="answer-reveal">{gameState.question.judgeStatus==='judging' ? 'ИИ проверяет ответ…' : gameState.question.judgeStatus==='judged' ? (gameState.question.judgeCorrect ? `Верно! +${gameState.question.value} баллов` : `Неверно! −${gameState.question.value} баллов`) : gameState.question.judgeStatus==='error' ? (gameState.question.judgeReason || 'Ошибка проверки. Счёт не изменён.') : 'Ответ отправлен.'}{gameState.question.judgeReason && gameState.question.judgeStatus==='judged' && <div className="muted">{gameState.question.judgeReason}</div>}</div>}<button className="secondary-button" onClick={judgeQuestion}>Пропустить вопрос</button></div></section></div>}
     <footer>Шевченко life · Игровое поле</footer>
   </main>;
   return <main className="tv-shell">
