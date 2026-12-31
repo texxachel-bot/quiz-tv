@@ -5,6 +5,7 @@ import { Server } from 'socket.io';
 import { randomInt } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { EdgeTTS } from 'node-edge-tts';
 
 type Player = { id: string; nickname: string; score: number };
 type GameQuestion = { category: number; question: number; text: string; answer: string; value: number; firstBuzz: string | null; submittedAnswer: string | null; attempted: string[]; endsAt: number };
@@ -32,6 +33,50 @@ type Room = { code: string; hostId: string; players: Player[]; gameMode: 'quiz' 
 const app = express();
 app.use(cors());
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'quiz-tv-server' }));
+
+const speechCache = new Map<string, Buffer>();
+const speechPending = new Map<string, Promise<Buffer>>();
+async function synthesizeHostSpeech(text: string): Promise<Buffer> {
+  const cached = speechCache.get(text);
+  if (cached) return cached;
+  const pending = speechPending.get(text);
+  if (pending) return pending;
+  const task = (async () => {
+    const tts = new EdgeTTS({
+      voice: 'ru-RU-DmitryNeural',
+      lang: 'ru-RU',
+      outputFormat: 'audio-24khz-96kbitrate-mono-mp3',
+      rate: '-5%',
+      timeout: 20000
+    });
+    const chunks: Buffer[] = [];
+    for await (const chunk of tts.streamAudio(text)) {
+      if (Buffer.isBuffer(chunk)) chunks.push(chunk);
+    }
+    const audio = Buffer.concat(chunks);
+    if (!audio.length) throw new Error('TTS returned empty audio');
+    if (speechCache.size >= 100) speechCache.delete(speechCache.keys().next().value!);
+    speechCache.set(text, audio);
+    return audio;
+  })();
+  speechPending.set(text, task);
+  try { return await task; }
+  finally { speechPending.delete(text); }
+}
+app.get('/api/speech', async (req, res) => {
+  const text = String(req.query.text || '').trim();
+  if (!text || text.length > 400) return res.status(400).json({ error: 'Текст должен содержать от 1 до 400 символов.' });
+  try {
+    const audio = await synthesizeHostSpeech(text);
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.send(audio);
+  } catch (error) {
+    console.error('Host voice synthesis failed:', error);
+    if (!res.headersSent) res.status(502).json({ error: 'Не удалось подготовить голос ведущего.' });
+  }
+});
+
 const MIDI_URLS: Record<string,string> = {
   'swan-lake-theme':'https://midiplayeronline.com/songs/swan-lake-theme/melody.mid',
   'dance-of-the-sugar-plum-fairy':'https://midiplayeronline.com/songs/dance-of-the-sugar-plum-fairy/melody.mid',
