@@ -127,6 +127,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [gameStarted, setGameStarted] = useState(false);
   const [selected, setSelected] = useState<{category:number;question:number}|null>(null);
+  const [closedAnswer, setClosedAnswer] = useState<string|null>(null);
   const lastClosedQuestionRef = useRef<GameState['question']>(null);
   const [used, setUsed] = useState<string[]>([]);
   const [round, setRound] = useState(0);
@@ -280,13 +281,14 @@ export default function App() {
     const q=gameState.question;
     if (!q) {
       const closed=lastClosedQuestionRef.current;
-      if (closed) speakHost(`Правильный ответ: ${closed.answer}`);
+      if (closed) { setClosedAnswer(closed.answer); speakHost(`Правильный ответ: ${closed.answer}`); }
       lastClosedQuestionRef.current=null;
       lastSpokenQuestionRef.current=null;
       lastReactionRef.current=null;
       return;
     }
     lastClosedQuestionRef.current=q;
+    setClosedAnswer(null);
     const key=`${q.category}-${q.question}`;
     if (lastSpokenQuestionRef.current!==key) { lastSpokenQuestionRef.current=key; speakHost(q.text); }
     if (q.submittedAnswer) speakAnswerReaction();
@@ -314,7 +316,7 @@ export default function App() {
     <section className="score-strip">{room.players.map((p,i)=><div className="score-chip" key={p.id}><span>{i+1}. {p.nickname}</span><b>{p.score ?? 0}</b></div>)}</section>
     {used.length>=60 && !gameState.question && !gameState.auction && !gameState.finished && <section className="auction-panel"><h2>ФИНАЛЬНЫЙ АУКЦИОН</h2><p>Ничья! Игроки с одинаковым наибольшим счётом участвуют в торгах.</p><button onClick={()=>socket?.emit('game:auction:start',(r:Ack)=>{if(!r.ok)setError(r.error||'Не удалось начать аукцион');})}>НАЧАТЬ АУКЦИОН</button></section>}
     {gameState.auction && <section className="auction-panel"><div className="eyebrow">ФИНАЛЬНЫЙ АУКЦИОН</div><h2>Текущая ставка: {gameState.auction.currentBid} баллов</h2><p>Ход: <b>{room.players.find(p=>p.id===gameState.auction?.currentTurn)?.nickname || 'игрок'}</b></p><p>Участники: {gameState.auction.players.map(id=>room.players.find(p=>p.id===id)?.nickname).filter(Boolean).join(', ')}</p><p className="muted">С телефона игрок может повысить ставку на 100 или выйти из торгов.</p></section>}
-    <section className="picker-announcement">{gameState.question ? <p>Идёт вопрос из категории <b>{CATEGORIES[gameState.question.category]?.name}</b>.</p> : gameState.pickerName ? <><h2>Следующий выбирает вопрос</h2><div className="room-code">{gameState.pickerName}</div><p className="muted">Ждём выбор категории и стоимости на телефоне игрока.</p></> : <p>Подготавливаем следующий выбор…</p>}</section>
+    <section className="picker-announcement">{gameState.question ? <p>Идёт вопрос из категории <b>{CATEGORIES[gameState.question.category]?.name}</b>.</p> : gameState.pickerName ? <><h2>Следующий выбирает вопрос</h2><div className="room-code">{gameState.pickerName}</div><p className="muted">Ждём выбор категории и стоимости на телефоне игрока.</p></> : <p>Подготавливаем следующий выбор…</p>}{closedAnswer && !gameState.question && <div className="answer-reveal"><div>Правильный ответ:</div><strong>{closedAnswer}</strong></div>}<button className="secondary-button" onClick={()=>speakHost("Голос ведущего включён. Продолжаем игру!")}>Включить голос ведущего</button></section>
     {selected && <div className="question-overlay"><section className="question-card"><div className="eyebrow">{CATEGORIES[selected.category].name} · {gameState.question?.value ?? CATEGORIES[selected.category].questions[selected.question].value} БАЛЛОВ</div>{CATEGORIES[selected.category].questions[selected.question].imageUrl && <img className="question-image" src={CATEGORIES[selected.category].questions[selected.question].imageUrl} alt="Кадр из фильма или мультфильма"/>}<h2>{CATEGORIES[selected.category].questions[selected.question].text}</h2><button className="secondary-button" onClick={()=>speakHost(CATEGORIES[selected.category].questions[selected.question].text)}>Повторить вопрос</button>{gameState.question?.firstBuzz ? <div className="answer-reveal"><div>Отвечает: {room.players.find(p=>p.id===gameState.question?.firstBuzz)?.nickname || 'Игрок'}</div>{gameState.question.submittedAnswer ? <div className="submitted-answer">Ответ: {gameState.question.submittedAnswer}</div> : <div className="muted">Игрок вводит ответ на телефоне…</div>}</div> : <div className="muted">Ожидаем нажатия игрока «Знаю» · 15 секунд</div>}{error && <p className="error">{error}</p>}<div className="question-actions">{gameState.question?.firstBuzz && <><button onClick={()=>judgeQuestion('correct')}>Верно · начислить баллы</button><button className="secondary-button" onClick={()=>judgeQuestion('wrong')}>{selected.category===0 && selected.question===10 ? 'Неверно · завершить аукцион' : 'Неверно · перехват'}</button></>}<button className="secondary-button" onClick={()=>judgeQuestion('skip')}>Пропустить вопрос</button></div></section></div>}
     <footer>Шевченко life · Игровое поле</footer>
   </main>;
