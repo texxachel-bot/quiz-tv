@@ -63,7 +63,8 @@ app.get('/api/ai-check', async (_req, res) => {
           { role: 'system', content: 'Ответь ровно одним словом: ГОТОВО.' },
           { role: 'user', content: 'Проверка соединения.' }
         ],
-        max_tokens: 12,
+        max_completion_tokens: 128,
+        reasoning_effort: 'low',
         temperature: 0
       }),
       signal: AbortSignal.timeout(20000)
@@ -71,7 +72,12 @@ app.get('/api/ai-check', async (_req, res) => {
     const rawBody = await response.text();
     let data: any = null;
     try { data = JSON.parse(rawBody); } catch { data = null; }
-    const reply = data?.choices?.[0]?.message?.content?.trim();
+    const messageContent = data?.choices?.[0]?.message?.content;
+    const reply = typeof messageContent === 'string'
+      ? messageContent.trim()
+      : Array.isArray(messageContent)
+        ? messageContent.map((part: any) => typeof part?.text === 'string' ? part.text : '').join('').trim()
+        : '';
     if (!response.ok || !reply) {
       const providerErrors = Array.isArray(data?.errors) ? data.errors.map((e: any) => String(e?.message || e?.code || 'Cloudflare error').slice(0, 180)) : [];
       const diagnostic = {
