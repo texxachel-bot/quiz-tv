@@ -1,9 +1,10 @@
-export type Question = { value: number; text: string; answer: string };
+export type Question = { value: number; text: string; answer: string; kind?: 'frame' | 'quote'; imageUrl?: string };
 export type QuestionCategory = { name: string; questions: Question[] };
+type RawItem = [string, string] | { text: string; answer: string; kind?: 'frame' | 'quote'; imageUrl?: string };
 
 const VALUE_LEVELS = [100, 200, 300, 400, 500, 200, 400, 600, 800, 1000];
 
-const RAW: { name: string; items: [string, string][] }[] = [
+const RAW: { name: string; items: RawItem[] }[] = [
   { name: 'Наука', items: [
     ['Какая планета ближе всех к Солнцу?','Меркурий'],
     ['Как называется центр атома?','Ядро'],
@@ -213,16 +214,31 @@ const RAW: { name: string; items: [string, string][] }[] = [
     ['Сколько полюсов у обычного магнита?','Два'],
     ['Как называется крупнейший орган человеческого тела по площади поверхности?','Кожа'],
     ['Какой прибор показывает время и обычно носится на запястье?','Часы']
+  ]},
+  { name: 'Фильмы и мультфильмы', items: [
+    { text: 'Назовите фильм по этому кадру.', answer: 'Малыш (The Kid)', kind: 'frame', imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/The_Kid_(1921)_-_8.jpg' },
+    { text: 'Из какого мультфильма этот кадр?', answer: 'Пароходик Вилли (Steamboat Willie)', kind: 'frame', imageUrl: 'https://commons.wikimedia.org/wiki/Special:FilePath/Steamboat_willie.jpg' },
+    { text: 'Продолжите фразу: «Я требую…»', answer: '…продолжения банкета!', kind: 'quote' },
+    { text: 'Продолжите фразу: «Ребята, давайте…»', answer: '…жить дружно!', kind: 'quote' },
+    { text: 'Продолжите фразу: «Спокойствие, только…»', answer: '…спокойствие!', kind: 'quote' },
+    { text: 'Продолжите фразу: «Какая гадость эта ваша…»', answer: '…заливная рыба!', kind: 'quote' },
+    { text: 'Продолжите фразу: «Восток — дело…»', answer: '…тонкое.', kind: 'quote' },
+    { text: 'Продолжите фразу: «Кто не работает, тот…»', answer: '…ест. Учись, студент!', kind: 'quote' },
+    { text: 'Продолжите фразу: «Птичку…»', answer: '…жалко!', kind: 'quote' },
+    { text: 'Продолжите фразу: «Ну, граждане алкоголики, тунеядцы, хулиганы…»', answer: '…кто хочет сегодня поработать?', kind: 'quote' }
   ]}
 ];
 
 export const QUESTION_BANK: QuestionCategory[] = RAW.map(category => ({
   name: category.name,
-  questions: category.items.map(([text, answer], index) => ({
-    value: VALUE_LEVELS[index % VALUE_LEVELS.length],
-    text,
-    answer
-  }))
+  questions: category.items.map((item, index) => {
+    const value = VALUE_LEVELS[index % VALUE_LEVELS.length];
+    if (Array.isArray(item)) {
+      const [text, answer] = item as [string, string];
+      return { value, text, answer };
+    }
+    return { ...item, value };
+  })
 }));
 
 function hashSeed(value: string): number {
