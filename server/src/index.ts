@@ -68,11 +68,22 @@ app.get('/api/ai-check', async (_req, res) => {
       }),
       signal: AbortSignal.timeout(20000)
     });
-    const data = await response.json() as { choices?: { message?: { content?: string } }[] };
-    const reply = data.choices?.[0]?.message?.content?.trim();
+    const rawBody = await response.text();
+    let data: any = null;
+    try { data = JSON.parse(rawBody); } catch { data = null; }
+    const reply = data?.choices?.[0]?.message?.content?.trim();
     if (!response.ok || !reply) {
-      console.error('Cloudflare AI check failed with HTTP status:', response.status);
-      return res.status(502).json({ ok: false, error: 'Cloudflare AI не ответил успешно.', upstreamStatus: response.status });
+      const providerErrors = Array.isArray(data?.errors) ? data.errors.map((e: any) => String(e?.message || e?.code || 'Cloudflare error').slice(0, 180)) : [];
+      const diagnostic = {
+        ok: false,
+        error: 'Cloudflare вернул ответ, который сервер пока не смог обработать.',
+        upstreamStatus: response.status,
+        responseIsJson: data !== null,
+        responseKeys: data && typeof data === 'object' ? Object.keys(data).slice(0, 12) : [],
+        providerErrors
+      };
+      console.error('Cloudflare AI check diagnostic:', JSON.stringify(diagnostic));
+      return res.status(502).json(diagnostic);
     }
     return res.json({ ok: true, model: '@cf/qwen/qwen3.8-27b', reply });
   } catch (error) {
